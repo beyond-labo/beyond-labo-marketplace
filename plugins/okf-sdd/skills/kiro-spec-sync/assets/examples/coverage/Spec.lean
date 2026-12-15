@@ -39,3 +39,14 @@ theorem spec_total (i : Input) : ∃ o, Spec i o := by
   by_cases h : i.requested ≠ [] ∧ ∀ t ∈ i.requested, t ∈ i.accepted
   · exact ⟨true, fun _ => h, fun _ => rfl⟩
   · exact ⟨false, by simp [Spec, h]⟩
+
+--! 1.1 は枠2が未承諾の候補、1.2 は空の候補に対する許可を禁止する。
+theorem requirements_nontrivial : ∀ id ∈ requirements, ∃ i o, ¬ Requirement id i o := by
+  intro id h
+  simp [requirements] at h
+  rcases h with rfl | rfl
+  · exact ⟨⟨[1], [1, 2]⟩, true, by simp [Requirement]⟩
+  · exact ⟨⟨[], []⟩, true, by simp [Requirement]⟩
+
+theorem invariant_nontrivial : ∃ i o, ¬ Invariant i o :=
+  ⟨⟨[1], [1, 2]⟩, true, by simp [Invariant]⟩

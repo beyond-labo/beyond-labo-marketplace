@@ -26,7 +26,7 @@ $kiro-spec-quick notifications 現在の設定と「有効にする」「無効�
 
 | 工程 | `.kiro/specs/notifications/` に置く正本 | 確認する内容 |
 | --- | --- | --- |
-| 要件 | `Spec.lean` | 許される入出力を `Spec` で定義し、要件 ID ごとの命題の集合との同値性、不変条件を守ることと、各入力に許される出力が存在することを証明する |
+| 要件 | `Spec.lean` | 許される入出力を `Spec` で定義し、要件 ID ごとの命題の集合との同値性、不変条件を守ることと、各入力に許される出力が存在することを証明する。各要件と不変条件が禁止する入出力の例も示す |
 | 設計 | `Design.lean` | `checkSpec` が合格を返す条件と `Spec` が同値であることを `checkSpec_iff` で証明する |
 | タスク | `Tasks.lean` | 型付きの計画で要件 ID、実装タスク、依存関係を対応付ける |
 
@@ -34,7 +34,7 @@ $kiro-spec-quick notifications 現在の設定と「有効にする」「無効�
 
 各ファイルの `--!` コメントに意図や例を書き、Lean コードと合わせて `Spec.mdx`、`Design.mdx`、`Tasks.mdx` を生成します。説明を直すときも Lean 側のコメントを編集してください。MDX を手で変更しても正式な仕様には反映されません。共通方針は `.kiro/steering/` の Lean ファイルに置き、同じ方法で説明を生成します。
 
-`spec.json` には承認、確認済みの入力、タスクの完了状況などの制御情報を記録します。検査が通っても承認は増えません。`--auto` などの一括許可も指定された範囲にのみ適用し、実装や公開の許可とは区別します。
+`spec.json` には承認、確認済みの入力、タスクの完了状況などの制御情報を記録します。検査が通っても承認は増えません。承認した工程は `approve --stage requirements` のように記録します。承認後に Lean の内容が変わると検査は `STALE_APPROVAL` で失敗し、説明の `--!` 行だけの変更なら承認は残ります。`--auto` などの一括許可も指定された範囲にのみ適用し、実装や公開の許可とは区別します。
 
 複数の機能にまたがる変更は [kiro-discovery](../skills/kiro-discovery.md) で範囲を確認し、[kiro-spec-batch](../skills/kiro-spec-batch.md) で依存順に進めます。承認済みのタスクを実装する場合は [kiro-impl](../skills/kiro-impl.md) を使います。
 
@@ -47,7 +47,7 @@ cli="${OKF_SDD}/skills/kiro-spec-sync/scripts/okf.py"
 python3 "$cli" check --root . --feature notifications
 ```
 
-- **編集時** は `render` で MDX を生成します。承認範囲や依存先への影響を確認した後に `snapshot --reviewed` で入力を記録します。
+- **編集時** は `render` で MDX を生成します。承認範囲や依存先への影響を確認した後に `snapshot --reviewed` で入力を記録します。利用者の承認を得た工程は、前工程から順に `approve --stage` で記録します。
 - **CI** では `check` で Lean の証明と MDX の一致を読み取り専用で検査します。古い生成物を見つけられるよう、検査の直前に自動で上書きしません。
 - **実装前** は `gate` で承認と実装準備状態を含めて確認します。工程の承認を受ける前の作業では、`check` が成功しても `gate` は通りません。
 

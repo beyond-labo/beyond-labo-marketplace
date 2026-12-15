@@ -6,6 +6,7 @@
 <p>1.1 全枠が承諾済みで、1.2 候補が空でない場合に限り時間条件を満たす。</p>
 <p>空でない場合の全枠判定と、空の場合の拒否を要件IDごとに検査する。</p>
 <p>本人が承諾していない枠を一つでも含む候補は許可しない。</p>
+<p>1.1 は枠2が未承諾の候補、1.2 は空の候補に対する許可を禁止する。</p>
 
 原文 [Spec.lean](./Spec.lean)
 
@@ -51,4 +52,15 @@ theorem spec_total (i : Input) : ∃ o, Spec i o := by
   by_cases h : i.requested ≠ [] ∧ ∀ t ∈ i.requested, t ∈ i.accepted
   · exact ⟨true, fun _ => h, fun _ => rfl⟩
   · exact ⟨false, by simp [Spec, h]⟩
+
+--! 1.1 は枠2が未承諾の候補、1.2 は空の候補に対する許可を禁止する。
+theorem requirements_nontrivial : ∀ id ∈ requirements, ∃ i o, ¬ Requirement id i o := by
+  intro id h
+  simp [requirements] at h
+  rcases h with rfl | rfl
+  · exact ⟨⟨[1], [1, 2]⟩, true, by simp [Requirement]⟩
+  · exact ⟨⟨[], []⟩, true, by simp [Requirement]⟩
+
+theorem invariant_nontrivial : ∃ i o, ¬ Invariant i o :=
+  ⟨⟨[1], [1, 2]⟩, true, by simp [Invariant]⟩
 ~~~

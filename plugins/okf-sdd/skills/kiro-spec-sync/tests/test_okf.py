@@ -37,6 +37,10 @@ class CheckerTests(unittest.TestCase):
         s.update(fields)
         self.state.write_text(json.dumps(s))
 
+    def approve(self, *stages, feature='demo'):
+        for stage in stages or ('requirements', 'design', 'tasks'):
+            self.cli('approve', '--stage', stage, feature=feature)
+
     def test_readonly_check_and_approval_boundary(self):
         before = files(self.root)
         self.cli('check')
@@ -48,8 +52,13 @@ class CheckerTests(unittest.TestCase):
         self.assertFalse(any(a['approved'] for a in data['approvals'].values()))
         self.assertFalse(data['ready_for_implementation'])
         self.assertEqual(len(data['freshness']['checked_inputs']), 3)
-        for stage in data['approvals'].values():
-            stage['approved'] = True
+        self.assertIn('upstream stage', str(self.cli('approve', '--stage', 'design', ok=False)))
+        self.cli('approve', ok=False)
+        self.approve()
+        data = json.loads(self.state.read_text())
+        self.assertFalse(data['ready_for_implementation'])
+        self.assertEqual(list(data['approvals']['design']['approved_inputs']),
+                         ['.kiro/specs/demo/Design.lean', '.kiro/specs/demo/Spec.lean'])
         data['freshness']['status'] = 'current'
         self.update(**data)
         self.cli('gate', ok=False)
@@ -60,7 +69,42 @@ class CheckerTests(unittest.TestCase):
         self.cli('render')
         old = self.state.read_bytes()
         self.assertIn('NEEDS_REVIEW', str(self.cli('gate', ok=False)))
+        self.assertIn('NEEDS_REVIEW', str(self.cli('approve', '--stage', 'tasks', ok=False)))
         self.assertEqual(old, self.state.read_bytes())
+        # Explanations do not change what was approved.
+        self.cli('snapshot', '--reviewed')
+        self.cli('gate')
+
+    def test_changed_meaning_requires_new_approval(self):
+        self.cli('snapshot', '--reviewed')
+        self.approve()
+        data = json.loads(self.state.read_text())
+        data['freshness']['status'] = 'current'
+        self.update(**{**data, 'ready_for_implementation': True})
+        self.cli('gate')
+        design = self.feature / 'Design.lean'
+        design.write_text(design.read_text() + '\ntheorem added : True := trivial\n')
+        self.cli('render')
+        before = self.state.read_bytes()
+        result = self.cli('snapshot', '--reviewed', ok=False)
+        self.assertIn('STALE_APPROVAL', str(result))
+        self.assertIn('design', str(result))
+        self.assertEqual(before, self.state.read_bytes())
+        data = json.loads(before)
+        for stage in ('design', 'tasks'):
+            data['approvals'][stage]['approved'] = False
+        self.update(**{**data, 'ready_for_implementation': False})
+        self.cli('snapshot', '--reviewed')
+        self.approve('design', 'tasks')
+        self.update(ready_for_implementation=True)
+        self.cli('gate')
+
+    def test_hand_edited_approval_is_rejected(self):
+        self.cli('snapshot', '--reviewed')
+        data = json.loads(self.state.read_text())
+        data['approvals']['requirements']['approved'] = True
+        self.update(**data)
+        self.assertIn('STALE_APPROVAL', str(self.cli('check', ok=False)))
 
     def test_new_spec_cannot_pass_and_init_does_not_overwrite(self):
         self.cli('init', feature='new')
@@ -138,13 +182,75 @@ class CheckerTests(unittest.TestCase):
     def test_proof_holes_shortcuts_and_wrong_statements(self):
         source = self.feature / 'Spec.lean'
         original = source.read_text()
-        for shortcut in ('sorry', 'admit', 'axiom invalid : False', 'native_decide'):
-            source.write_text(original + '\n' + shortcut)
-            self.cli('render')
-            self.assertIn('unsupported', str(self.cli('check', ok=False)))
+        for shortcut, message in (
+                ('theorem bad : 1 = 2 := by sorry', 'sorry'),
+                ('theorem bad : 1 = 2 := by admit', 'sorry'),
+                ('axiom invalid : False', 'Unapproved axiom'),
+                ('def dash := "--" theorem bad : 2 + 2 = 4 := by native_decide', 'Unapproved axiom'),
+                ('set_option debug.skipKernelTC true', 'unsupported command'),
+                ('#eval 1', 'unsupported command')):
+            with self.subTest(shortcut):
+                source.write_text(original + '\n' + shortcut + '\n')
+                self.cli('render')
+                self.assertIn(message, str(self.cli('check', ok=False)))
         source.write_text(original.split('theorem spec_total')[0] + 'theorem spec_total : True := by trivial\n')
         self.cli('render')
         self.assertIn('Audit.lean', str(self.cli('snapshot', '--reviewed', ok=False)))
+
+    def test_policy_axioms_are_audited(self):
+        shared = self.root / '.kiro/steering'
+        shared.mkdir()
+        (shared / 'Policy.lean').write_text('axiom invalid : False\n')
+        self.cli('render', feature=None)
+        self.assertIn('Unapproved axiom', str(self.cli('check', feature=None, ok=False)))
+
+    def test_domain_words_and_ordinary_definitions_are_accepted(self):
+        source = self.feature / 'Spec.lean'
+        source.write_text(source.read_text() + """
+/- never uses sorry -/
+inductive Act where
+  | admit
+  | deny
+  deriving FromJson, DecidableEq
+inductive Tree where
+  | node (children : List Tree)
+  deriving FromJson, Repr
+def label := "unsafe file"
+partial def search (n : Nat) : Nat := search (n + 1)
+""")
+        self.cli('render')
+        self.cli('check')
+
+    def test_oracle_cannot_run_a_replacement_for_the_proved_function(self):
+        design = self.feature / 'Design.lean'
+        design.write_text(design.read_text().replace('def checkSpec', """def always (_ : Input) (_ : Output) : Bool := true
+
+def dash := "--" @[implemented_by always] def checkSpec""", 1))
+        self.cli('render')
+        self.assertIn('runtime replacement', str(self.cli('check', ok=False)))
+        row = '{"input":{"accepted":[1],"requested":[1,2]},"output":true}'
+        self.assertIn('runtime replacement', str(self.cli('oracle', stdin=row, ok=False)))
+
+    def test_contract_that_forbids_nothing_is_rejected(self):
+        source = self.feature / 'Spec.lean'
+        original = source.read_text()
+        head = original.split('def requirements')[0]
+        vacuous = head + """def requirements : List String := ["1.1", "1.2"]
+def Spec (_ : Input) (_ : Output) : Prop := True
+def Requirement (_ : String) (_ : Input) (_ : Output) : Prop := True
+def Invariant (_ : Input) (_ : Output) : Prop := True
+theorem spec_iff_requirements (i : Input) (o : Output) :
+    Spec i o ↔ ∀ id ∈ requirements, Requirement id i o := by simp [Spec, Requirement]
+theorem spec_safe (i : Input) (o : Output) : Spec i o → Invariant i o := fun _ => trivial
+theorem spec_total (i : Input) : ∃ o, Spec i o := ⟨true, trivial⟩
+"""
+        source.write_text(vacuous)
+        self.cli('render')
+        self.assertIn('requirements_nontrivial', str(self.cli('check', ok=False)))
+        source.write_text(vacuous + 'theorem requirements_nontrivial : True := trivial\n'
+                          'theorem invariant_nontrivial : True := trivial\n')
+        self.cli('render')
+        self.assertIn('Audit.lean', str(self.cli('check', ok=False)))
 
     def test_missing_requirement_rejected_even_if_tasks_cover_remaining_ids(self):
         source = self.feature / 'Spec.lean'
@@ -167,6 +273,17 @@ class CheckerTests(unittest.TestCase):
                     '{"input":{"requested":[],"accepted":[]},"output":"false"}'):
             self.cli('oracle', stdin=bad, ok=False)
 
+    def test_oracle_accepts_unicode_line_separators_inside_strings(self):
+        source = self.feature / 'Spec.lean'
+        source.write_text(source.read_text().replace(
+            'structure Input where\n', 'structure Input where\n  name : String\n').replace('⟨⟨[', '⟨⟨"", ['))
+        self.cli('render')
+        rows = [json.dumps({'input': {'name': 'a' + c + 'b', 'accepted': [1], 'requested': [1]}, 'output': out},
+                           ensure_ascii=False) for c, out in (('\u2028', True), ('\u0085', False), ('', True))]
+        for end in ('\n', '\r\n'):
+            result = self.cli('oracle', stdin=end.join(rows) + end, ok=False)
+            self.assertEqual((result['cases'], result['failed_lines']), (3, [2]))
+
     def test_design_must_be_executable(self):
         (self.feature / 'Design.lean').write_text("""import Spec
 open Classical
@@ -188,6 +305,9 @@ theorem checkSpec_iff (i : Input) (o : Output) :
         self.cli('check', feature='new')
         self.cli('init', '--example', 'coverage', feature='new')
         self.cli('check', feature='new')
+        (other.parent / '.DS_Store').write_bytes(b'\x00')
+        self.cli('check', feature=None)
+        self.cli('index', feature=None)
         index = other.parent / 'index.mdx'
         index.write_text('broken')
         self.assertIn('MDX_DRIFT', str(self.cli('check', feature=None, ok=False)))
@@ -224,9 +344,10 @@ theorem checkSpec_iff (i : Input) (o : Output) :
         self.update(freshness=fresh)
         self.cli('snapshot', '--reviewed', feature='consumer')
         self.assertIn('.kiro/steering/Policy.lean', json.loads(consumer.read_text())['freshness']['checked_inputs'])
+        self.approve(feature='consumer')
         data = json.loads(consumer.read_text())
-        for flags in data['approvals'].values():
-            flags['approved'] = True
+        self.assertEqual(list(data['approvals']['requirements']['approved_inputs']), [
+            '.kiro/specs/consumer/Spec.lean', '.kiro/specs/demo/Spec.lean', '.kiro/steering/Policy.lean'])
         data['freshness']['status'] = 'current'
         data['ready_for_implementation'] = True
         consumer.write_text(json.dumps(data))
@@ -234,6 +355,8 @@ theorem checkSpec_iff (i : Input) (o : Output) :
         rule.write_text('def limit : Nat := 11\n')
         self.cli('render', feature=None)
         self.assertIn('NEEDS_REVIEW', str(self.cli('check', feature='consumer', ok=False)))
+        self.cli('snapshot', '--reviewed')
+        self.assertIn('STALE_APPROVAL', str(self.cli('snapshot', '--reviewed', feature='consumer', ok=False)))
 
 
 if __name__ == '__main__':

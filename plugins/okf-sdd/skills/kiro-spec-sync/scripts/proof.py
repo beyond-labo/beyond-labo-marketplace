@@ -22,14 +22,19 @@ def run(directory, *args, stdin=''):
     return result.stdout
 
 
+def code_lines(text):
+    """Drop blank and `--!` lines. Keep a line that could close a block comment before code."""
+    return [line for line in text.split('\n')
+            if line.strip() and (not line.startswith('--!') or '-/' in line)]
+
+
 def check_source(path):
-    text = path.read_text()
-    # Defense in depth for accidental shortcuts. This is not a sandbox for Lean.
-    for line in text.splitlines():
-        code = line.split('--', 1)[0]
-        if re.search(r'\b(sorry|admit|axiom|native_decide|unsafe|run_cmd|implemented_by)\b|'
-                     r'#(eval|exit|run)|\bdebug\.skipKernelTC\b|[{][{]', code):
-            raise ValueError(f'{path.name}: unresolved template or unsupported declaration: {line.strip()}')
+    # AuditCommon.lean inspects axioms and runtime replacements in the compiled module.
+    # Only constructs that leave no trace there are rejected by text. This is not a sandbox.
+    for line in code_lines(path.read_text()):
+        if re.search(r'#(eval|exit)\b|\b(run_cmd|run_elab|run_meta)\b|\bdebug\.skipKernelTC\b|'
+                     r'\{\{[A-Z_]+\}\}', line):
+            raise ValueError(f'{path.name}: unresolved template or unsupported command: {line.strip()}')
 
 
 def emitted(log, prefix):
@@ -75,12 +80,17 @@ def compile_sources(sources, completed, rows=None, *, policy=False):
         version = TOOLCHAIN.split(':v')[1]
         if not re.search(r'\bversion ' + re.escape(version) + r'[,)]', run(directory, '--version')):
             raise ValueError('required toolchain: ' + TOOLCHAIN)
+        shutil.copyfile(HERE / 'AuditCommon.lean', directory / 'AuditCommon.lean')
+        run(directory, '-o', 'AuditCommon.olean', 'AuditCommon.lean')
         requirements, tasks = None, None
         for path in sources:
             check_source(path)
             shutil.copyfile(path, directory / path.name)
             run(directory, '-DwarningAsError=true', '-o', path.stem + '.olean', path.name)
             if policy or path.stem not in AUDITS:
+                (directory / 'audit-module.lean').write_text(
+                    f'import AuditCommon\nimport {path.stem}\nrun_cmd auditModule `{path.stem}\n')
+                run(directory, '-DwarningAsError=true', 'audit-module.lean')
                 continue
             audit = AUDITS[path.stem] + '.lean'
             shutil.copyfile(HERE / audit, directory / audit)

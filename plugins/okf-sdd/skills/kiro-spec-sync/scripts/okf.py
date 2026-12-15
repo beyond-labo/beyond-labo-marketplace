@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 sys.dont_write_bytecode = True
-from proof import STAGES, compile_sources, ids
+from proof import STAGES, code_lines, compile_sources, ids
 
 SETTINGS = Path(__file__).resolve().parents[1] / 'assets/settings'
 TEMPLATES = SETTINGS / 'templates/specs'
@@ -36,6 +36,29 @@ def safe(root, path):
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def meaning(path):
+    """Hash Lean code without explanations, which may change without a new approval."""
+    return hashlib.sha256('\n'.join(code_lines(path.read_text())).encode()).hexdigest()
+
+
+def contract(root, folder, spec, stage):
+    """Lean inputs whose meaning an approval covers. Expects validated, acyclic dependencies."""
+    files = {}
+    for name, module in STAGES.items():
+        path = folder / (module + '.lean')
+        files[str(path.relative_to(root))] = meaning(path)
+        if name == stage:
+            break
+    for dep in spec['depends_on']:
+        path = root / dep
+        if path.is_relative_to(root / '.kiro/specs'):
+            upstream = next(k for k, v in STAGES.items() if v == path.stem)
+            files.update(contract(root, path.parent, read_state(path.parent), upstream))
+        elif path.is_relative_to(root / '.kiro/steering'):
+            files[dep] = meaning(path)
+    return dict(sorted(files.items()))
 
 
 def render(source):
@@ -141,7 +164,7 @@ def read_state(folder):
     return spec
 
 
-def state(folder, spec, command, inputs):
+def state(root, folder, spec, command, inputs):
     previous, generated, ready = True, [], spec.get('ready_for_implementation')
     for stage, module in STAGES.items():
         flags = spec['approvals'][stage]
@@ -174,13 +197,19 @@ def state(folder, spec, command, inputs):
     if command == 'gate' and not ready:
         raise ValueError('NOT_READY: all stages require approval and current review')
     old = fresh.get('checked_inputs')
-    if command != 'snapshot' and (old is not None or status == 'current') and inputs != old:
+    recorded = old is not None or status == 'current' or command == 'approve'
+    if command != 'snapshot' and recorded and inputs != old:
         raise ValueError('NEEDS_REVIEW: Lean or dependency inputs changed')
+    for stage in STAGES:
+        flags = spec['approvals'][stage]
+        if flags['approved'] and flags.get('approved_inputs') != contract(root, folder, spec, stage):
+            raise ValueError('STALE_APPROVAL: set approved to false from this stage onward: ' + stage)
     return [folder / (module + '.lean') for module in generated]
 
 class Project:
-    def __init__(self, root, command):
+    def __init__(self, root, command, stage=None):
         self.root = root
+        self.stage = stage
         self.specs = root / '.kiro/specs'
         self.steering = root / '.kiro/steering'
         self.command = command
@@ -254,7 +283,7 @@ class Project:
                 return {}
         spec = read_state(folder)
         inputs = self.inputs(spec, sources, stack + (folder,))
-        stages = state(folder, spec, self.command if not stack else 'check', inputs)
+        stages = state(self.root, folder, spec, self.command if not stack else 'check', inputs)
         if rows is not None and len(stages) < 2:
             raise ValueError('oracle requires Design.lean')
         failed = compile_sources(stages, spec['completed_tasks'], rows)
@@ -262,10 +291,25 @@ class Project:
             self.failures = failed
         if self.command == 'snapshot' and not stack:
             spec['freshness']['checked_inputs'] = inputs
+        if self.command == 'approve' and not stack:
+            self.approve(folder, spec)
+        if self.command in ('snapshot', 'approve') and not stack:
             self.pending_writes[folder / 'spec.json'] = json.dumps(spec, ensure_ascii=False, indent=2) + '\n'
         self.scanned += 1
         self.seen[folder] = inputs
         return inputs
+
+    def approve(self, folder, spec):
+        approvals = spec['approvals']
+        for stage in STAGES:
+            if stage == self.stage:
+                break
+            if not approvals[stage]['approved']:
+                raise ValueError('approve the upstream stage first: ' + stage)
+        if not approvals[self.stage]['generated']:
+            raise ValueError('cannot approve a missing stage: ' + self.stage)
+        approvals[self.stage].update(
+            approved=True, approved_inputs=contract(self.root, folder, spec, self.stage))
 
     def all(self):
         self.scoped = False
@@ -283,6 +327,8 @@ class Project:
         for folder in sorted(self.specs.iterdir()):
             safe(self.root, folder)
             if folder == index:
+                continue
+            if folder.name.startswith('.') and not folder.is_dir():
                 continue
             if folder.suffix == '.md':
                 raise ValueError('MIGRATION_REQUIRED: ' + folder.name)
@@ -303,11 +349,12 @@ class Project:
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['init', 'render', 'index', 'check', 'snapshot', 'gate', 'oracle'])
+    parser.add_argument('command', choices=['init', 'render', 'index', 'check', 'snapshot', 'approve', 'gate', 'oracle'])
     parser.add_argument('--root', required=True)
     parser.add_argument('--feature')
     parser.add_argument('--example', choices=['coverage'])
     parser.add_argument('--reviewed', action='store_true')
+    parser.add_argument('--stage', choices=list(STAGES))
     args = parser.parse_args(argv)
     try:
         if args.example and args.command != 'init':
@@ -317,15 +364,18 @@ def main(argv=None):
             raise ValueError('invalid root')
         if args.feature is not None and not NAME.fullmatch(args.feature):
             raise ValueError('invalid feature name')
-        if args.command in ('init', 'gate', 'snapshot', 'oracle') and not args.feature:
+        if args.command in ('init', 'gate', 'snapshot', 'approve', 'oracle') and not args.feature:
             raise ValueError('explicit --feature required')
         if args.reviewed != (args.command == 'snapshot'):
             raise ValueError('only snapshot requires --reviewed')
-        project = Project(root.resolve(), args.command)
+        if bool(args.stage) != (args.command == 'approve'):
+            raise ValueError('approve requires --stage; other commands do not accept it')
+        project = Project(root.resolve(), args.command, args.stage)
         rows = None
         if args.command == 'oracle':
-            rows = sys.stdin.read().splitlines()
-            if not rows:
+            # splitlines() also splits at U+2028 and U+0085, which JSON strings may contain.
+            rows = sys.stdin.read().removesuffix('\n').split('\n')
+            if rows == ['']:
                 raise ValueError('no oracle cases')
             for i, row in enumerate(rows, 1):
                 item = json.loads(row, object_pairs_hook=unique)

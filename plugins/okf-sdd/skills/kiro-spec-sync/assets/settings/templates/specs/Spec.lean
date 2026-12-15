@@ -22,3 +22,10 @@ theorem spec_safe (i : Input) (o : Output) : Spec i o → Invariant i o := by
 
 theorem spec_total (i : Input) : ∃ o, Spec i o := by
   {{PROVE_EXISTENCE}}
+
+--! 各要件と不変条件が、それぞれ禁止する入出力の具体例を示す。
+theorem requirements_nontrivial : ∀ id ∈ requirements, ∃ i o, ¬ Requirement id i o := by
+  {{PROVE_EACH_REQUIREMENT_REJECTS}}
+
+theorem invariant_nontrivial : ∃ i o, ¬ Invariant i o := by
+  {{PROVE_INVARIANT_REJECTS}}
