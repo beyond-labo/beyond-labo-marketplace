@@ -1,4 +1,4 @@
 interface:
-  display_name: kiro-debug
-  short_description: .kiro の仕様駆動開発で、実装・検証失敗の原因を調べ、根拠のある修正と再検証を決める。原因不明の失敗や繰り返すレビュ
-  default_prompt: $kiro-debug を使い、依頼範囲の成果物と必要な検証を進めてください。
+  display_name: "kiro-debug"
+  short_description: "Lean の証明や実装テストの失敗を再現し、原因と再検証手順を絞り込む。"
+  default_prompt: "$kiro-debug を使い、失敗を再現し、証明・判定・実装のどこで差が生じたか調べてください。"

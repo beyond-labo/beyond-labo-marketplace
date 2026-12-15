@@ -1,26 +1,15 @@
 ---
 name: kiro-spec-status
-description: .kiro の仕様駆動開発で、仕様の生成、承認、実装進捗と文書の同期状態を読み取り専用で確認する。
+description: Lean 仕様の検査結果、MDX の同期、承認と実装進捗を読み取り専用で報告する。
 ---
-
-配布リソースと既存設定の扱いは [利用環境](../kiro-spec-sync/references/setup.md) に従う。
 
 # 仕様の状態確認
 
-`$kiro-spec-status [feature]`。
-未指定なら `.kiro/specs/` 内の仕様を一覧表示する。
-仕様が存在しない場合はその事実を返し、初期化しない。
+[利用環境](../kiro-spec-sync/references/setup.md) と [共通手順](../kiro-spec-sync/references/okf-workflow.md) を読み、[kiro-spec-sync](../kiro-spec-sync/SKILL.md) の `--check` で対象の Lean 宣言と依存を確認する。MDX は説明用。読み取り専用の点検では `render`、`snapshot`、`index` や承認・状態の変更を行わない。
 
-1. `spec.json` と現存する requirements、design、tasks、および関連する roadmap を読む。一覧表示ではメタデータから始め、詳細が必要な対象へ絞る。
-2. [kiro-spec-sync](../kiro-spec-sync/SKILL.md) の `--check` で、対象の差分、参照元、逆参照を点検する。既存の `current` や更新日だけで整合していると判定しない。
-3. 生成と承認、同期、実装完了を別々に報告する。要件や設計に根拠のない完成率を付けない。
-4. タスク進捗は番号の形によらず実行可能な末端だけを数える。集約用の親を二重計上せず、任意タスクは必須タスクと分ける。
-5. 未同期、失効すべき承認、再検証が必要な完了タスク、上流と下流の契約差異を対象パスと理由で示す。
+`$kiro-spec-status [feature]`。未指定なら `.kiro/specs/` の各機能を一覧にし、何もなければその旨を返す。初期化は行わない。
 
-読取専用なので承認、チェックボックス、freshness を変更しない。
-未確認は `UNCHECKED`、差異ありは `NEEDS_SYNC`、対象を点検できた場合のみ `CURRENT` と報告する。
-状態を整えるだけの目的で承認や完了を付けない。
-
-## 構造と確認対象の検査
-
-[OKF の共通手順](../kiro-spec-sync/references/okf-workflow.md) の `check` を対象範囲へ実行する。機械検査の成功と意味の検査を区別し、古いハッシュや承認を現在の状態の証拠にしない。読取専用の依頼では snapshot、index、状態更新を実行しない。
+1. `spec.json` の記録と、`Spec.lean`、`Design.lean`、`Tasks.lean` の生成状況、参照する方針や依存仕様を比較する。
+2. 共通 CLI の `check` の結果、意味上の差、生成 MDX の同期、各工程の承認を分ける。`MIGRATION_REQUIRED` や未実施の検査を成功扱いにしない。実装の準備状況を問われたら `gate` を実行し、保存済みの ready 値だけで判断しない。
+3. タスク進捗は `Tasks.lean` の実行 ID と `completed_tasks` の対応から集計する。未生成なら割合を出さない。無効 ID、未充足の依存、未検証の完了記録を指摘する。
+4. 残件は影響する宣言とパス、承認や検証を再確認する理由を示す。進捗の記録と実際の受け入れ条件の充足を区別する。

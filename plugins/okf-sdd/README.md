@@ -1,80 +1,65 @@
-# OKF + SDD
+# Lean SDD
 
-OKF 0.2 の知識文書と `.kiro` の仕様駆動開発を扱う、18スキルのプラグインです。
-バージョンは `0.1.0`。
-既存の specs と steering 本文へ新しい根拠を統合し、要件・設計・タスク・承認・検証の食い違いを直します。
-OKR（Objectives and Key Results）の目標管理は対象に含みません。
+`okf-sdd` v0.2.0 は、Lean 4 を仕様の正本として扱う18スキルのプラグインです。既存の `kiro-*` の呼び出し名を維持し、プロジェクトへ出力するファイル形式と検証手順を変更しました。
 
-## 最初の利用
+## 使い方
 
-マーケットプレイスから `okf-sdd` を導入し、新しいタスクで目的に合うスキルを呼び出します。
-モデルは固定せず、利用者が選んだモデルとエージェント環境を使います。
-
-```text
-$kiro-discovery この機能追加について、既存仕様の更新範囲と新規仕様が必要な範囲を整理してください。
+```sh
+codex plugin add okf-sdd@personal
 ```
 
-既存仕様の保守だけなら、次から始められます。
+Python 3.10 以上と Lean 4.28.0 を使います。Python の依存追加、MCP、API キーは不要です。ツールチェーンの用意と旧版の扱いは [設定と移行](skills/kiro-spec-sync/references/setup.md) を参照してください。
 
 ```text
-$kiro-spec-sync --check この変更と関連する要件・設計・実装の整合性を読み取り専用で確認してください。
+$kiro-discovery 参加者を決める条件のうち、本人の回答範囲だけを検証したい。既存契約と不足する前提を調べてください。
+$kiro-spec-quick coverage 時間枠の集合を入力に、候補が空でなく全枠に承諾がある場合に限って時間条件を満たす仕様を作成してください。
+$kiro-spec-sync coverage --check
 ```
 
-仕様生成を連続実行する場合は `$kiro-spec-quick <feature>`、複数仕様は `$kiro-spec-batch`、承認済みタスクの実装は `$kiro-impl <feature>` を使います。
-`--auto` または既存の明示的な一括許可の範囲で工程承認を反映します。
-スキルの選択、品質合格、検査成功だけでは承認を付与しません。
-小さな修正を全工程へ通す必要はありません。
+単一仕様は quick、複数仕様は batch、承認済みタスクの実装は impl で扱います。一般的な設計相談、文章推敲、Git 操作は対象外です。実装や外部公開にはその範囲の依頼が必要です。
 
-## 配布と導入設定
+## 正本と説明の関係
 
-[利用環境と移行手順](skills/kiro-spec-sync/references/setup.md) に、パス解決、任意のテンプレート導入、安全な更新、同名ローカルスキルとの共存を記載しています。
-同梱テンプレートは直接読めるため、`.kiro/settings/` のコピーは必須ではありません。
-既存の設定がある場合はそれを確認して使い、異なる形式を黙って上書きしません。
-導入 CLI は `--apply` なしでは読取専用です。
-AGENTS.md、Codex のモデル・エージェント設定、仕様本文、承認状態は自動導入しません。
+| 順序 | 正本 | 検査 |
+| --- | --- | --- |
+| 1. 要件 | Spec.lean | 要件 ID ごとの命題のすべてが成立することと仕様が同値で、許容される結果が不変条件を満たし、各入力に少なくとも一つ結果がある |
+| 2. 設計 | Design.lean | 実行可能な checkSpec が合格を返す条件と仕様が同値である |
+| 3. タスク | Tasks.lean | 型付きの計画に要件漏れ、重複 ID、未解決の先行タスクがない |
+| 4. 実装 | 対象のアプリ・サービス | 観測した入出力を判定関数で検査し、モデル外の振る舞いを実装テストで確認する |
 
-検査 CLI は Python 3.10 以上、PyYAML 6.0.3 を使用します。
-依存は [requirements.txt](skills/kiro-spec-sync/scripts/requirements.txt) に固定し、プロジェクトの管理環境または専用仮想環境へ入れます。
-MCP、API キー、サービス認証は不要です。
+[検査と工程制御の共通手順](skills/kiro-spec-sync/references/okf-workflow.md) に沿って、`.kiro/specs/<feature>/` と `.kiro/steering/` の Lean から、説明コメントと原文を含む同名の MDX を生成します。説明を直すときは Lean の `--!` 行を編集します。MDX は仕様、承認、タスク状態の入力に使いません。
 
-## 知識と承認
+`spec.json` が扱うのは工程、依存ファイル、確認記録、承認、完了 ID です。検査は人の意図と命題の一致や実装全体の正しさを保証しません。実装側の変更と判定基準の変更を区別し、後者は独立に確認してください。
 
-- 文書形式は [OKF プロファイル](skills/kiro-spec-sync/assets/settings/okf-profile.md)、検査と入力記録は [共通手順](skills/kiro-spec-sync/references/okf-workflow.md) に従います。
-- `sources` は出典、`kiro.depends_on` は契約・設定依存を表します。外部資料の到達性や更新は自動検査しません。
-- ハッシュ変更は意味の再確認を要求します。承認の自動失効・付与や、意味整合の保証ではありません。
-- `spec.json` が承認・進行状態の正本です。要件の意味変更では下流の承認と完了を再評価し、誤字では適用可能な承認と検証証拠を再利用します。
-- brief や steering だけの作業に spec.json を追加しません。重要判断のみ MADR の本文構成で記録します。
-- 共有索引と共有方針はコントローラーが更新し、並列担当の書き込みを競合させません。
+## 実行例
 
-## 古い仕様の整理
+インストールされた `kiro-spec-sync` ディレクトリを `SKILL_DIR` に設定します。以下は空の一時プロジェクトで [参加OKの例](skills/kiro-spec-sync/assets/examples/coverage/Spec.lean) を実際に検査する手順です。Lean コードは信頼できる環境で実行してください。
 
-採用済みの変更で置換・撤回された要件、設計、タスクは現行本文から削除し、関連仕様・steering・roadmap・索引の参照も更新します。
-新 feature へ移管した旧仕様も確認し、全責務の移管・撤回と参照解消が確認できれば不要な文書を削除できます。
-未実装の有効な要件や完了済みの有効なタスクは保持し、コードの不具合を削除で正当化しません。
-変更理由は短い記録に残し、旧本文の詳細は Git 履歴で参照します。
-
-```text
-$kiro-spec-sync notifications 採用済みの変更で不要になった旧要件・設計・タスクを削除し、影響先と承認・索引を同期してください。削除と保持の理由も報告してください。
+```sh
+demo=$(mktemp -d)
+cli="$SKILL_DIR/scripts/okf.py"
+python3 "$cli" init --root "$demo" --feature coverage --example coverage
+python3 "$cli" check --root "$demo" --feature coverage
+python3 "$cli" oracle --root "$demo" --feature coverage < "$SKILL_DIR/assets/examples/coverage/cases.jsonl"
 ```
 
-プラグイン更新後は、新しいタスクで利用します。既存プロジェクトの仕様は自動削除されないため、対象を指定して同期してください。
-既存の `.kiro/settings/okf-profile.md` を使う場合は導入手順で更新差分を確認します。独自編集があるプロファイルは、新しい削除・置換規則を手動で統合してください。
+同梱の3例では `failed_lines` が空になります。次は未承諾の枠を許可しているため、1行目が違反となり非ゼロで終了します。
 
-## 責務の境界
+```sh
+echo '{"input":{"accepted":[1],"requested":[1,2]},"output":true}' |
+  python3 "$cli" oracle --root "$demo" --feature coverage
+```
 
-このプラグインは `.kiro` の文書と工程状態を所有します。
-一般的なアーキテクチャ設計は System Architecture Design、文章の推敲は Communication Writing、グラフ探索は Graphify / CodeGraph、Git 操作は Git & GitHub Workflow の担当です。
-それらを必須依存にせず、必要な場面だけ利用します。
-同名ローカルスキルから移る場合は差分と呼び出す実パスを確認し、旧スキルや独自設定を自動削除しません。
-プラグイン更新とプロジェクト設定更新は別です。更新後に setup の計画を読み、未変更の配布資産だけを更新してください。
+[生成される説明資料](skills/kiro-spec-sync/assets/examples/coverage/Spec.mdx) も同梱しています。通常の init では `--example` を省き、未完成の雛形から始めます。実装前の gate には全工程の承認と現在の入力の確認が必要です。同梱例は未承認であり、自動的に実装可能にはなりません。
 
-## 開発検証
+## 旧版からの移行
 
-リポジトリルートで、依存を導入した環境から実行します。
+旧版の Markdown と制御 JSON は資料として保存し、別の作業場所で要件 ID と Lean の命題、テストの対応を一つずつ確認します。既存 .md の一括改名・削除・承認の転記は行いません。移行後の仕様と参照先を確認して切り替えます。旧手順を参照する AGENTS.md やローカルスキルがあれば、利用プロジェクトで移行範囲を決めてください。配布物の SKILL.md と利用ガイドは Codex の規約に従います。
+
+## 配布物のテスト
+
+リポジトリルートで実行します。実際に Lean を呼ぶため、指定版がない場合は失敗します。
 
 ```sh
 python3 -B -m unittest discover -s plugins/okf-sdd/skills/kiro-spec-sync/tests -v
 ```
-
-テストは CLI の変更検出・状態保持・参照境界と、配置を移した配布物のリンク解決・テンプレート適用・更新時の既存設定保持を確認します。
-これらは実プロジェクトの意味整合や、すべての Codex 実行環境での挙動を保証しません。

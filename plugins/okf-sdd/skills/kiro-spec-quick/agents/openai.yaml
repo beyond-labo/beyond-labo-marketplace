@@ -1,4 +1,4 @@
 interface:
   display_name: "kiro-spec-quick"
-  short_description: "単一の .kiro 仕様の要件・設計・タスクを必要な段階から連続生成する。--auto または既存の一括許可の範囲で承認"
-  default_prompt: "$kiro-spec-quick を使い、依頼範囲の成果物と必要な検証を進めてください。"
+  short_description: "単一機能の Lean 要件・設計・タスクを許可された工程まで連続生成し、MDX を再生成する。"
+  default_prompt: "$kiro-spec-quick を使い、対象機能の Lean 仕様を許可された工程まで生成・検査してください。"

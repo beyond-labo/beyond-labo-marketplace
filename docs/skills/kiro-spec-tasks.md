@@ -1,30 +1,21 @@
 # kiro-spec-tasks
 
-.kiro の要件と設計から、依存関係と検証条件を持つ実装タスクを生成・更新する。
+承認済みの Lean 要件・設計に対応する型付き実装計画を Tasks.lean に作る。
 
 ## いつ使うか
 
-このスキルは OKF + SDD の `.kiro` ワークフローで使います。
-既存仕様に関係しない小修正は直接実施でき、すべての工程を通す必要はありません。
+設計と実装の間に、検証できる単位と着手順を定めたいときに使います。
 
 ## 前提条件
 
-`okf-sdd` v0.1.0 をマーケットプレイスから導入してください。
-対象プロジェクトの関連文書、変更根拠、既存の承認範囲を確認します。
-仕様がない段階では存在しない承認や完了状態を推測しません。
-検査 CLI を使う場合は Python 3.10 以上と PyYAML 6.0.3 が必要です。
-設定の準備と更新は [プラグインの導入手順](../plugins/okf-sdd.md) を参照してください。
+[Lean SDD の導入と移行](../plugins/okf-sdd.md)に従って `okf-sdd` v0.2.0 を追加してください。検査には Python 3.10 以上と Lean 4.28.0 を使います。
+
+承認済みの `Spec.lean` と `Design.lean` を確認します。実行状況は `spec.json` に記録します。
 
 ## プロンプト例
 
 ```text
-$kiro-spec-tasks notifications 承認済みの要件・設計から検証可能なタスクを作ってください。
+$kiro-spec-tasks notifications 要件 ID をカバーする Tasks.lean を作り、設定の保存と API 応答の検査の依存関係を示してください。
 ```
 
-例の `notifications` は対象の feature 名へ置き換えます。
-レビュー合格と工程承認、仕様の同期と実装完了は別々に扱います。
-読取専用の依頼では本文・承認・索引を書き換えません。
-
-## 正本
-
-[SKILL.md](https://github.com/beyond-labo/beyond-labo-marketplace/blob/main/plugins/okf-sdd/skills/kiro-spec-tasks/SKILL.md)
+[スキルの定義](https://github.com/beyond-labo/beyond-labo-marketplace/blob/main/plugins/okf-sdd/skills/kiro-spec-tasks/SKILL.md)

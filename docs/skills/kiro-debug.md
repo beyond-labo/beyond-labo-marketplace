@@ -1,30 +1,21 @@
 # kiro-debug
 
-.kiro の仕様駆動開発で、実装・検証失敗の原因を調べ、根拠のある修正と再検証を決める。原因不明の失敗や繰り返すレビュー指摘に使う。
+Lean の証明や実装テストの失敗を再現し、原因と再検証手順を絞り込む。
 
 ## いつ使うか
 
-このスキルは OKF + SDD の `.kiro` ワークフローで使います。
-既存仕様に関係しない小修正は直接実施でき、すべての工程を通す必要はありません。
+Lean の証明が通らないときや、実際の API の応答を判定関数が拒否したときに使います。
 
 ## 前提条件
 
-`okf-sdd` v0.1.0 をマーケットプレイスから導入してください。
-対象プロジェクトの関連文書、変更根拠、既存の承認範囲を確認します。
-仕様がない段階では存在しない承認や完了状態を推測しません。
-検査 CLI を使う場合は Python 3.10 以上と PyYAML 6.0.3 が必要です。
-設定の準備と更新は [プラグインの導入手順](../plugins/okf-sdd.md) を参照してください。
+[Lean SDD の導入と移行](../plugins/okf-sdd.md)に従って `okf-sdd` v0.2.0 を追加してください。検査には Python 3.10 以上と Lean 4.28.0 を使います。
+
+失敗した入力、基準時刻、観測結果、関連する定理を用意します。証明の失敗だけで仕様の矛盾を断定しません。
 
 ## プロンプト例
 
 ```text
-$kiro-debug notifications このテスト失敗の原因を調べ、最小の修正案と再検証方法を示してください。
+$kiro-debug notifications 無効化操作の後に判定が失敗した入力を再現し、仕様、データ変換、実装のどこでずれたか切り分けてください。
 ```
 
-例の `notifications` は対象の feature 名へ置き換えます。
-レビュー合格と工程承認、仕様の同期と実装完了は別々に扱います。
-読取専用の依頼では本文・承認・索引を書き換えません。
-
-## 正本
-
-[SKILL.md](https://github.com/beyond-labo/beyond-labo-marketplace/blob/main/plugins/okf-sdd/skills/kiro-debug/SKILL.md)
+[スキルの定義](https://github.com/beyond-labo/beyond-labo-marketplace/blob/main/plugins/okf-sdd/skills/kiro-debug/SKILL.md)
