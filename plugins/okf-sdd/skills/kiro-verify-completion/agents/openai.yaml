@@ -1,4 +1,4 @@
 interface:
-  display_name: kiro-verify-completion
-  short_description: .kiro の仕様駆動開発で、タスク完了、修正成功、検証成功、機能 GO の主張を対象状態に対応する証拠と照合する。
-  default_prompt: $kiro-verify-completion を使い、依頼範囲の成果物と必要な検証を進めてください。
+  display_name: "kiro-verify-completion"
+  short_description: "タスク完了やリリース可否の主張を Lean の検査結果と対象実装の証拠に照らして判定する。"
+  default_prompt: "$kiro-verify-completion を使い、完了とする範囲を確認し、証拠と未検証部分を照合してください。"

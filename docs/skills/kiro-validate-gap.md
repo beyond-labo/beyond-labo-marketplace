@@ -1,30 +1,21 @@
 # kiro-validate-gap
 
-.kiro の仕様駆動開発で、現行の要件と既存コードの差分を調べ、実装方針を選ぶための根拠を記録する。
+実装前に Spec.lean と既存コードの差を調べ、再利用範囲と不足する検証を特定する。
 
 ## いつ使うか
 
-このスキルは OKF + SDD の `.kiro` ワークフローで使います。
-既存仕様に関係しない小修正は直接実施でき、すべての工程を通す必要はありません。
+既存機能を変更するときに、今のコードで対応できる部分と新たに必要な実装を洗い出します。
 
 ## 前提条件
 
-`okf-sdd` v0.1.0 をマーケットプレイスから導入してください。
-対象プロジェクトの関連文書、変更根拠、既存の承認範囲を確認します。
-仕様がない段階では存在しない承認や完了状態を推測しません。
-検査 CLI を使う場合は Python 3.10 以上と PyYAML 6.0.3 が必要です。
-設定の準備と更新は [プラグインの導入手順](../plugins/okf-sdd.md) を参照してください。
+[Lean SDD の導入と移行](../plugins/okf-sdd.md)に従って `okf-sdd` v0.2.0 を追加してください。検査には Python 3.10 以上と Lean 4.28.0 を使います。
+
+対象の `Spec.lean` と該当するコード、既存テストを対応付けます。
 
 ## プロンプト例
 
 ```text
-$kiro-validate-gap notifications 要件と現行コードの差分を調べ、research に設計の根拠を記録してください。
+$kiro-validate-gap notifications Spec.lean の許可例と拒否例を現行 API と比較し、不足するテストと変更候補を整理してください。
 ```
 
-例の `notifications` は対象の feature 名へ置き換えます。
-レビュー合格と工程承認、仕様の同期と実装完了は別々に扱います。
-読取専用の依頼では本文・承認・索引を書き換えません。
-
-## 正本
-
-[SKILL.md](https://github.com/beyond-labo/beyond-labo-marketplace/blob/main/plugins/okf-sdd/skills/kiro-validate-gap/SKILL.md)
+[スキルの定義](https://github.com/beyond-labo/beyond-labo-marketplace/blob/main/plugins/okf-sdd/skills/kiro-validate-gap/SKILL.md)

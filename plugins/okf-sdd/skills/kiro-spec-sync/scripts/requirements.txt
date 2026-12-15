@@ -1,1 +1,1 @@
-PyYAML==6.0.3
+# Python 3.10+ standard library only. The proof checker requires Lean (see assets/settings/lean-toolchain).

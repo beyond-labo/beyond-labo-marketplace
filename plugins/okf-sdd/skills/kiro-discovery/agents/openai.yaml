@@ -1,4 +1,4 @@
 interface:
   display_name: "kiro-discovery"
-  short_description: ".kiro の仕様駆動開発で、新規・既存仕様・直接実装への振り分けと brief / roadmap を作る。方針やコー"
-  default_prompt: "$kiro-discovery を使い、依頼範囲の成果物と必要な検証を進めてください。"
+  short_description: "変更範囲を調べ、既存の Lean 仕様の更新、新規仕様、直接修正を振り分ける。"
+  default_prompt: "$kiro-discovery を使い、変更の境界を整理し、必要な Lean 仕様と依存関係を特定してください。"

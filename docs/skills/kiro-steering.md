@@ -1,30 +1,21 @@
 # kiro-steering
 
-.kiro の仕様駆動開発で、コードと決定の根拠をもとに、プロジェクト方針を作成または更新する。古い方針の置換と関連仕様への影響確認を含む。
+複数機能に共通する製品・技術・構造の方針を Lean で定義し、影響先を確認する。
 
 ## いつ使うか
 
-このスキルは OKF + SDD の `.kiro` ワークフローで使います。
-既存仕様に関係しない小修正は直接実施でき、すべての工程を通す必要はありません。
+機能間で共通に守る方針を定義し、個別仕様への影響を判断するときに使います。
 
 ## 前提条件
 
-`okf-sdd` v0.1.0 をマーケットプレイスから導入してください。
-対象プロジェクトの関連文書、変更根拠、既存の承認範囲を確認します。
-仕様がない段階では存在しない承認や完了状態を推測しません。
-検査 CLI を使う場合は Python 3.10 以上と PyYAML 6.0.3 が必要です。
-設定の準備と更新は [プラグインの導入手順](../plugins/okf-sdd.md) を参照してください。
+[Lean SDD の導入と移行](../plugins/okf-sdd.md)に従って `okf-sdd` v0.2.0 を追加してください。検査には Python 3.10 以上と Lean 4.28.0 を使います。
+
+採用された判断と関連する実装を確認します。共通方針の Lean ファイルは `.kiro/steering/` に置きます。
 
 ## プロンプト例
 
 ```text
-$kiro-steering 現行コードと決定に基づき、古い技術方針を更新してください。
+$kiro-steering 通知設定を本人だけが変更できるという共通方針を Lean で表し、依存する仕様と説明用の MDX を確認してください。
 ```
 
-例の `notifications` は対象の feature 名へ置き換えます。
-レビュー合格と工程承認、仕様の同期と実装完了は別々に扱います。
-読取専用の依頼では本文・承認・索引を書き換えません。
-
-## 正本
-
-[SKILL.md](https://github.com/beyond-labo/beyond-labo-marketplace/blob/main/plugins/okf-sdd/skills/kiro-steering/SKILL.md)
+[スキルの定義](https://github.com/beyond-labo/beyond-labo-marketplace/blob/main/plugins/okf-sdd/skills/kiro-steering/SKILL.md)

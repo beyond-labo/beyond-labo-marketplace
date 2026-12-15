@@ -52,7 +52,7 @@ SSH 認証を設定していない場合は、上記の HTTPS URL を入力し�
 - `archify`
 - `graphify`
 - `codegraph`
-- `okf-sdd`
+- `okf-sdd`（[Lean SDD の導入と移行](plugins/okf-sdd.md)）
 - `marketplace-updater`
 - `codex-model-routing`
 - `unslop`（[Web と iOS の利用ガイド](skills/unslop.md)）

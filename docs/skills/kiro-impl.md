@@ -1,37 +1,21 @@
 # kiro-impl
 
-.kiro の仕様駆動開発で、承認済み仕様のタスクを実装・検証し、実装で得た知見を現行仕様へ同期する。タスク指定時はその範囲、未指定時は未完了タスクを扱う。
+承認済みの Tasks.lean に従い、対象タスクを実装して判定関数と実行テストで検証する。
 
 ## いつ使うか
 
-このスキルは OKF + SDD の `.kiro` ワークフローで使います。
-既存仕様に関係しない小修正は直接実施でき、すべての工程を通す必要はありません。
+承認された計画の一部または全部を実装するときに使います。
 
 ## 前提条件
 
-`okf-sdd` v0.1.0 をマーケットプレイスから導入してください。
-対象プロジェクトの関連文書、変更根拠、既存の承認範囲を確認します。
-仕様がない段階では存在しない承認や完了状態を推測しません。
-検査 CLI を使う場合は Python 3.10 以上と PyYAML 6.0.3 が必要です。
-設定の準備と更新は [プラグインの導入手順](../plugins/okf-sdd.md) を参照してください。
+[Lean SDD の導入と移行](../plugins/okf-sdd.md)に従って `okf-sdd` v0.2.0 を追加してください。検査には Python 3.10 以上と Lean 4.28.0 を使います。
+
+実装の許可と対象のタスク ID を確認し、実装前に `gate` を通します。実装を通すために定理や判定条件を弱めません。
 
 ## プロンプト例
 
 ```text
-$kiro-impl notifications 1.1 承認済みタスクを実装し、必要な検証と仕様同期まで進めてください。
+$kiro-impl notifications 承認済みの未完了タスクを実装し、境界値と生成入力で実際の応答を checkSpec に照合してください。
 ```
 
-例の `notifications` は対象の feature 名へ置き換えます。
-レビュー合格と工程承認、仕様の同期と実装完了は別々に扱います。
-読取専用の依頼では本文・承認・索引を書き換えません。
-
-## 実装後の旧仕様の整理
-
-実装完了前の同期では、変更が置換した旧 feature も確認します。
-失効した要件・設計・タスクを削除または置換し、参照・承認・索引を更新します。
-有効な未実装要件は保持し、削除・保持の理由を完了報告へ含めます。
-詳しくは [同期スキル](kiro-spec-sync.md) を参照してください。
-
-## 正本
-
-[SKILL.md](https://github.com/beyond-labo/beyond-labo-marketplace/blob/main/plugins/okf-sdd/skills/kiro-impl/SKILL.md)
+[スキルの定義](https://github.com/beyond-labo/beyond-labo-marketplace/blob/main/plugins/okf-sdd/skills/kiro-impl/SKILL.md)

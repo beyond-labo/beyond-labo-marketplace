@@ -1,30 +1,21 @@
 # kiro-review
 
-.kiro の仕様駆動開発で、実装差分を現行の承認済み仕様・責務境界・検証証拠に照らしてレビューする。実装後、修正後、タスク受け入れ時に使う。
+実装差分を承認済みの Lean 契約と照らし、欠陥や判定基準の弱体化を指摘する。
 
 ## いつ使うか
 
-このスキルは OKF + SDD の `.kiro` ワークフローで使います。
-既存仕様に関係しない小修正は直接実施でき、すべての工程を通す必要はありません。
+実装を受け入れる前に、期待値が実装に合わせて変更されていないかも含めて差分を確認します。
 
 ## 前提条件
 
-`okf-sdd` v0.1.0 をマーケットプレイスから導入してください。
-対象プロジェクトの関連文書、変更根拠、既存の承認範囲を確認します。
-仕様がない段階では存在しない承認や完了状態を推測しません。
-検査 CLI を使う場合は Python 3.10 以上と PyYAML 6.0.3 が必要です。
-設定の準備と更新は [プラグインの導入手順](../plugins/okf-sdd.md) を参照してください。
+[Lean SDD の導入と移行](../plugins/okf-sdd.md)に従って `okf-sdd` v0.2.0 を追加してください。検査には Python 3.10 以上と Lean 4.28.0 を使います。
+
+対象の差分、対応する Lean 宣言、テストの実行記録を確認します。レビューと工程の承認は別に扱います。
 
 ## プロンプト例
 
 ```text
-$kiro-review notifications 今回の実装差分を、現行仕様と検証証拠に照らして読み取り専用でレビューしてください。
+$kiro-review notifications 今回の差分で判定条件が弱くなっていないか、要件と実装の両方から読み取り専用でレビューしてください。
 ```
 
-例の `notifications` は対象の feature 名へ置き換えます。
-レビュー合格と工程承認、仕様の同期と実装完了は別々に扱います。
-読取専用の依頼では本文・承認・索引を書き換えません。
-
-## 正本
-
-[SKILL.md](https://github.com/beyond-labo/beyond-labo-marketplace/blob/main/plugins/okf-sdd/skills/kiro-review/SKILL.md)
+[スキルの定義](https://github.com/beyond-labo/beyond-labo-marketplace/blob/main/plugins/okf-sdd/skills/kiro-review/SKILL.md)

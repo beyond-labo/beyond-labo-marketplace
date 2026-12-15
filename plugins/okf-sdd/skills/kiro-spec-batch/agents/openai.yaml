@@ -1,4 +1,4 @@
 interface:
   display_name: "kiro-spec-batch"
-  short_description: ".kiro の roadmap にある複数仕様を依存順に生成・更新する。仕様間レビューと共有索引の更新を統括する。"
-  default_prompt: "$kiro-spec-batch を使い、依頼範囲の成果物と必要な検証を進めてください。"
+  short_description: "複数機能の Lean 仕様を依存順に生成・更新し、仕様間の整合を確認する。"
+  default_prompt: "$kiro-spec-batch を使い、対象機能の Lean 仕様を依存順に更新し、共有契約を検査してください。"
