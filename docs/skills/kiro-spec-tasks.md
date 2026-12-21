@@ -10,7 +10,7 @@
 
 [Lean SDD の導入と移行](../plugins/okf-sdd.md)に従って `okf-sdd` v0.2.0 を追加してください。検査には Python 3.10 以上と Lean 4.28.0 を使います。
 
-承認済みの `Spec.lean` と `Design.lean` を確認します。実行状況は `spec.json` に記録します。
+承認済みの `Spec.lean` と `Design.lean` を確認します。各タスクに検査対象の実装と観測方法を明記します。完了は実装後に [kiro-impl](kiro-impl.md) が記録します。
 
 ## プロンプト例
 

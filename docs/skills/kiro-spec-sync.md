@@ -15,7 +15,7 @@ Lean の仕様・依存先と実装の差を点検し、MDX を再生成して�
 ## プロンプト例
 
 ```text
-$kiro-spec-sync notifications --check 通知設定の Lean 仕様、生成された MDX と実装の差を調べ、承認を再評価する範囲を示してください。
+$kiro-spec-sync notifications --check 通知設定の Lean 仕様、生成された MDX と実装の差を調べ、再承認が必要な工程と、完了記録を外して再検証するタスクを示してください。
 ```
 
 [スキルの定義](https://github.com/beyond-labo/beyond-labo-marketplace/blob/main/plugins/okf-sdd/skills/kiro-spec-sync/SKILL.md)

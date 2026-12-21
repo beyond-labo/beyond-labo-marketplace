@@ -34,7 +34,7 @@ $kiro-spec-quick notifications 現在の設定と「有効にする」「無効�
 
 各ファイルの `--!` コメントに意図や例を書き、Lean コードと合わせて `Spec.mdx`、`Design.mdx`、`Tasks.mdx` を生成します。説明を直すときも Lean 側のコメントを編集してください。MDX を手で変更しても正式な仕様には反映されません。共通方針は `.kiro/steering/` の Lean ファイルに置き、同じ方法で説明を生成します。
 
-`spec.json` には承認、確認済みの入力、タスクの完了状況などの制御情報を記録します。検査が通っても承認は増えません。承認した工程は `approve --stage requirements` のように記録します。承認後に Lean の内容が変わると検査は `STALE_APPROVAL` で失敗し、説明の `--!` 行だけの変更なら承認は残ります。`--auto` などの一括許可も指定された範囲にのみ適用し、実装や公開の許可とは区別します。
+`spec.json` には承認、確認済みの入力、タスクの完了状況などの制御情報を記録します。検査が通っても承認は増えません。承認した工程は `approve --stage requirements` のように記録します。承認対象の Lean 入力が変わると検査は `STALE_APPROVAL` で失敗します。行頭の `--!` が説明コメントと確定できる場合、その説明だけを直しても承認は残ります。複数行文字列内など、判別できない箇所は承認対象です。`--auto` などの一括許可も指定された範囲にのみ適用し、実装や公開の許可とは区別します。
 
 複数の機能にまたがる変更は [kiro-discovery](../skills/kiro-discovery.md) で範囲を確認し、[kiro-spec-batch](../skills/kiro-spec-batch.md) で依存順に進めます。承認済みのタスクを実装する場合は [kiro-impl](../skills/kiro-impl.md) を使います。
 
@@ -54,7 +54,7 @@ python3 "$cli" check --root . --feature notifications
 実装後は、固定の境界値やプロパティベーステスト（PBT）で入力を生成し、実際のシステムを動かします。各行に `{"input": ..., "output": ...}` の形で実際の入出力を記録した JSON Lines ファイルを用意し、`oracle` に渡します。値の形はその機能の Lean の入出力型に合わせます。
 
 ```sh
-python3 "$cli" oracle --root . --feature notifications < observed.jsonl
+python3 "$cli" oracle --root . --feature notifications < tests/observed.jsonl
 ```
 
 一件でも違反があれば終了コードはゼロ以外になります。証明で確認した判定関数の正しさと、実装に対して実行したテストの結果は分けて報告します。失敗した入力を保存し、同じ状態で再現できることも確認してください。
@@ -70,7 +70,26 @@ python3 "$cli" oracle --root . --feature notifications < observed.jsonl
 
 1行目は **合格** です。未承諾の枠 2 が含まれるので、参加を拒否する `false` が正しい結果です。2行目は未承諾の枠まで許可するため **不合格** になります。アプリの返した真偽値と `oracle` の合否を分けて読んでください。
 
+### タスクの完了記録
+
+`kiro-impl` は実装テストとレビューを終えた後、`complete` でタスクの完了を記録します。実装前の `gate` と同じ条件を満たし、先行タスクが完了していることが必要です。
+
+```sh
+python3 "$cli" complete --root . --feature notifications --task 1 --implementation src/notifications.py --cases tests/observed.jsonl
+python3 "$cli" check --root . --feature notifications
+```
+
+- 実装ファイルが複数あるときは `--implementation` を繰り返します。`--cases` には `oracle` と同じ形式で機密情報を含まない観測例を1件以上保存します。両方ともリポジトリ内の `.kiro` 外にある別々の通常ファイルを、ルートからの相対パスで指定します。
+- 全件合格したときだけ、`spec.json` の `completed_tasks` と `completion_evidence` に完了 ID と証拠が加わります。証拠にはタスク ID と、承認対象の Lean 入力、実装ファイル、観測ファイルのハッシュが結び付きます。
+- `check` と `gate` は記録を照合し、全ケースを再判定します。進捗には機能を指定して成功した `check`、`gate`、`complete` の `verified_tasks` だけを数えます。検査失敗時は未検証です。保存した入力と応答が実際の実装から得られたかは、テストの実行記録で別途確認します。
+
+実装や観測ファイルを変更したら、対象タスクとそれに依存するすべてのタスクを再検証します。承認対象の Lean 入力を変更した場合は、その機能の全タスクが対象です。対象の ID と証拠を両方外し、必要な承認を取り直してからテストを実行し、依存順に完了を記録し直します。
+
 ## 移行手順
+
+**Lean へ移行済みの場合**　証拠のない手入力の完了 ID は取り除き、[タスクの完了記録](#タスクの完了記録)に従って再検証します。
+
+**旧 Markdown を使っている場合**
 
 v0.1.0 の「OKF + SDD」とプラグイン ID、スキル名は同じです。プロジェクトのファイル形式が変わるため、プラグイン更新だけでは移行は完了しません。
 

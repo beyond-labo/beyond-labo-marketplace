@@ -15,7 +15,7 @@
 ## プロンプト例
 
 ```text
-$kiro-impl notifications 承認済みの未完了タスクを実装し、境界値と生成入力で実際の応答を checkSpec に照合してください。
+$kiro-impl notifications 承認済みの未完了タスクを実装し、境界値と生成入力で実際の応答を checkSpec に照合してください。テストとレビューを経たタスクを、実装ファイルと観測例を指定して complete で記録してください。
 ```
 
 [スキルの定義](https://github.com/beyond-labo/beyond-labo-marketplace/blob/main/plugins/okf-sdd/skills/kiro-impl/SKILL.md)

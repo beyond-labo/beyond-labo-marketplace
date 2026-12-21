@@ -11,9 +11,17 @@ example : ∀ i : Input, ∀ o : Output,
 example : ∀ id ∈ requirements, ∃ i : Input, ∃ o : Output, ¬ Requirement id i o :=
   requirements_nontrivial
 example : ∃ i : Input, ∃ o : Output, ¬ Invariant i o := invariant_nontrivial
-example : FromJson Input := inferInstance
-example : FromJson Output := inferInstance
+-- Bind the proposition and the JSON decoders before importing Design.
+def SddAudit.equivalent (check : Input → Output → Bool) : Prop :=
+  ∀ i : Input, ∀ o : Output, check i o = true ↔ Spec i o
+
+def SddAudit.verifyRow (check : Input → Output → Bool) (line : String) : Except String Bool := do
+  let row ← Json.parse line
+  let i : Input ← fromJson? (← row.getObjVal? "input")
+  let o : Output ← fromJson? (← row.getObjVal? "output")
+  return check i o
+
 #check (requirements : List String)
 #eval IO.println ("REQUIREMENTS " ++ (toJson requirements).compress)
 
-run_cmd auditModule `Spec
+run_cmd auditModule `Spec [``Input, ``Output, ``Spec]

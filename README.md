@@ -19,7 +19,7 @@ Beyond Labo が提供する Codex プラグインと SKILL のマーケットプ
 - [Codex Model Routing](docs/plugins/codex-model-routing.md)：タスクの難易度と役割に応じて、親モデルと SubAgent のモデル構成を選びます。
 - [Unslop](docs/plugins/unslop.md)：Web と iOS の既存画面を監査し、製品らしい見た目へ整えます。
 
-`okf-sdd` v0.2.0 から、仕様の正本は Lean ファイルです。既存の Markdown 仕様や承認状態は自動移行しません。[移行手順](docs/plugins/okf-sdd.md#移行手順)に従い、機能ごとに契約を確認してください。
+`okf-sdd` v0.2.0 から、仕様の正本は Lean ファイルです。既存の Markdown 仕様や承認状態は自動移行しません。手入力していた完了 ID は、実装の観測結果を検査してから記録し直します。[移行手順](docs/plugins/okf-sdd.md#移行手順)に従い、機能ごとに契約を確認してください。
 
 3ツールの分類と責務、CLI を採用した理由は[構成検討記録](docs/research/architecture-graph-tools.md)を参照してください。
 各ツールの実行環境はプラグインと別に準備します。

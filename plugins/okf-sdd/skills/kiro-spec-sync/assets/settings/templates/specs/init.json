@@ -7,6 +7,7 @@
   "phase": "initialized",
   "depends_on": [],
   "completed_tasks": [],
+  "completion_evidence": {},
   "approvals": {
     "requirements": {"generated": false, "approved": false},
     "design": {"generated": false, "approved": false},

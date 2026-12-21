@@ -22,16 +22,37 @@ def run(directory, *args, stdin=''):
     return result.stdout
 
 
-def code_lines(text):
-    """Drop blank and `--!` lines. Keep a line that could close a block comment before code."""
-    return [line for line in text.split('\n')
-            if line.strip() and (not line.startswith('--!') or '-/' in line)]
+# Match simple strings as a unit so delimiters within them are never read as syntax.
+BOUNDARY = re.compile(r'''--|/-|«|r#*"|!\s*"|'"|"{3}|"[^"\\]*"|"''')
+
+
+def split_source(text):
+    """Ignore only blank and explanation lines known to be outside Lean literals."""
+    code, notes = [], []
+    lines = text.split('\n')
+    for i, line in enumerate(lines):
+        if line.startswith('--!'):
+            notes.append(line[3:].strip())
+            continue
+        if not line.strip(' \t'):
+            continue
+        for match in BOUNDARY.finditer(line):
+            token = match.group()
+            if token == '--':
+                break
+            if token.startswith('"') and len(token) > 1 and token != '"""':
+                continue
+            # Rendering also runs on uncompiled templates. Rather than guessing
+            # where a complex token ends, retain the rest of the file verbatim.
+            return code + lines[i:], notes
+        code.append(line)
+    return code, notes
 
 
 def check_source(path):
     # AuditCommon.lean inspects axioms and runtime replacements in the compiled module.
     # Only constructs that leave no trace there are rejected by text. This is not a sandbox.
-    for line in code_lines(path.read_text()):
+    for line in split_source(path.read_text())[0]:
         if re.search(r'#(eval|exit)\b|\b(run_cmd|run_elab|run_meta)\b|\bdebug\.skipKernelTC\b|'
                      r'\{\{[A-Z_]+\}\}', line):
             raise ValueError(f'{path.name}: unresolved template or unsupported command: {line.strip()}')
@@ -57,7 +78,8 @@ def plan(requirements, tasks, completed):
     if tasks is None:
         if completed:
             raise ValueError('completed tasks without Tasks.lean')
-        return
+        return {}
+    dependencies = {}
     seen, covered = set(), set()
     for task, (refs, (deps, work)) in tasks:
         if not task.strip() or task in seen or not work.strip():
@@ -68,10 +90,13 @@ def plan(requirements, tasks, completed):
             raise ValueError('task depends on unknown, cyclic or later task: ' + task)
         if task in completed and set(deps) - set(completed):
             raise ValueError('unfinished prerequisites: ' + task)
+        if task in completed:
+            dependencies[task] = deps
         covered.update(refs)
         seen.add(task)
     if set(requirements) != covered or set(completed) - seen:
         raise ValueError('uncovered requirements or unknown completed_tasks')
+    return dependencies
 
 
 def compile_sources(sources, completed, rows=None, *, policy=False):
@@ -94,7 +119,8 @@ def compile_sources(sources, completed, rows=None, *, policy=False):
                 continue
             audit = AUDITS[path.stem] + '.lean'
             shutil.copyfile(HERE / audit, directory / audit)
-            log = run(directory, '-DwarningAsError=true', audit)
+            output = ['-o', 'Audit.olean'] if path.stem == 'Spec' else []
+            log = run(directory, '-DwarningAsError=true', *output, audit)
             if path.stem == 'Design':
                 shutil.copyfile(HERE / 'Runner.lean', directory / 'Runner.lean')
                 if rows is None:
@@ -103,10 +129,11 @@ def compile_sources(sources, completed, rows=None, *, policy=False):
                 requirements = emitted(log, 'REQUIREMENTS ')
             elif path.stem == 'Tasks':
                 tasks = emitted(log, 'TASKS ')
-        if requirements is not None:
-            plan(requirements, tasks, completed)
+        dependencies = plan(requirements, tasks, completed) if requirements is not None else {}
+        failed = []
         if rows is not None:
             answers = run(directory, '-DwarningAsError=true', '--run', 'Runner.lean', stdin='\n'.join(rows) + '\n').splitlines()
             if len(answers) != len(rows) or any(a not in ('true', 'false') for a in answers):
                 raise ValueError('invalid oracle result')
-            return [i for i, answer in enumerate(answers, 1) if answer != 'true']
+            failed = [i for i, answer in enumerate(answers, 1) if answer != 'true']
+        return dependencies, failed

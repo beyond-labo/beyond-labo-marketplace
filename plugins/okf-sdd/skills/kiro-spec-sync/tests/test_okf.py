@@ -1,4 +1,5 @@
 """Black-box tests. Requires the pinned Lean toolchain, including for negative proof tests."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -41,6 +42,178 @@ class CheckerTests(unittest.TestCase):
         for stage in stages or ('requirements', 'design', 'tasks'):
             self.cli('approve', '--stage', stage, feature=feature)
 
+    def ready(self):
+        self.cli('snapshot', '--reviewed')
+        self.approve()
+        data = json.loads(self.state.read_text())
+        data['freshness']['status'] = 'current'
+        self.update(**{**data, 'ready_for_implementation': True})
+
+    def test_design_cannot_supply_its_own_contract(self):
+        design = self.feature / 'Design.lean'
+        design.write_text("""import Lean
+abbrev Input := Lean.Json
+abbrev Output := Bool
+def Spec (_ : Input) (_ : Output) : Prop := True
+def checkSpec (_ : Input) (_ : Output) : Bool := true
+theorem checkSpec_iff (i : Input) (o : Output) : checkSpec i o = true ↔ Spec i o := by
+  simp [checkSpec, Spec]
+""")
+        self.cli('render')
+        row = '{"input":{"accepted":[1],"requested":[1,2]},"output":true}'
+        for command in ('check', 'oracle'):
+            result = self.cli(command, stdin=row, ok=False)
+            self.assertIn('already contains', str(result))
+
+    def test_literal_lines_are_neither_notes_nor_approval_exempt(self):
+        spec = self.feature / 'Spec.lean'
+        design = self.feature / 'Design.lean'
+        spec.write_text('''import Lean
+--! real explanation
+abbrev Input := String
+abbrev Output := Bool
+def tag := r"begin
+--!allow
+end"
+def requirements : List String := ["1.1", "1.2"]
+def Spec (i : Input) (o : Output) : Prop := o = decide (i = tag)
+def Requirement (_ : String) := Spec
+def Invariant := Spec
+theorem spec_iff_requirements (i : Input) (o : Output) :
+    Spec i o ↔ ∀ id ∈ requirements, Requirement id i o := by
+  simp [Requirement, requirements]
+theorem spec_safe (i : Input) (o : Output) : Spec i o → Invariant i o := id
+theorem spec_total (i : Input) : ∃ o, Spec i o := ⟨_, rfl⟩
+theorem requirements_nontrivial : ∀ id ∈ requirements, ∃ i o, ¬ Requirement id i o :=
+  fun _ _ => ⟨tag, false, by simp [Requirement, Spec]⟩
+theorem invariant_nontrivial : ∃ i o, ¬ Invariant i o :=
+  ⟨tag, false, by simp [Invariant, Spec]⟩
+''')
+        design.write_text("""import Spec
+def checkSpec (i : Input) (o : Output) : Bool := decide (o = decide (i = tag))
+theorem checkSpec_iff (i : Input) (o : Output) : checkSpec i o = true ↔ Spec i o := by
+  simp [checkSpec, Spec]
+""")
+        self.cli('render')
+        mdx = spec.with_suffix('.mdx').read_text()
+        self.assertIn('<p>real explanation</p>', mdx)
+        self.assertNotIn('<p>allow</p>', mdx)
+        self.ready()
+        self.cli('oracle', stdin=json.dumps(dict(input="begin\n--!allow\nend", output=True)))
+        before = self.state.read_bytes()
+        original = spec.read_text()
+        for change in ('--!deny', '--!allow\n'):
+            spec.write_text(original.replace('--!allow', change))
+            self.cli('render')
+            self.assertIn('STALE_APPROVAL', str(self.cli('snapshot', '--reviewed', ok=False)))
+            self.cli('gate', ok=False)
+            self.assertEqual(before, self.state.read_bytes())
+
+    def test_completion_requires_fresh_replayable_evidence(self):
+        implementation = self.root / 'example.py'
+        implementation.write_text('def allowed(a, r): return bool(r) and set(r) <= set(a)\n')
+        cases = self.root / 'observed.jsonl'
+        bad = '{"input":{"accepted":[1],"requested":[1,2]},"output":true}'
+        cases.write_text(bad)
+        flags = ['--implementation', implementation.name, '--cases', cases.name]
+        self.assertIn('NOT_READY', str(self.cli('complete', '--task', '1', *flags, ok=False)))
+        self.ready()
+        state = self.state.read_bytes()
+        self.assertEqual(self.cli('oracle', stdin=bad, ok=False)['failed_lines'], [1])
+        self.update(completed_tasks=['1', '2'])
+        for command in ('check', 'gate'):
+            self.assertIn('UNVERIFIED_TASKS', str(self.cli(command, ok=False)))
+        self.state.write_bytes(state)
+        failed = self.cli('complete', '--task', '1', *flags, ok=False)
+        self.assertIn('ORACLE_FAILED: task 1, line 1', str(failed))
+        self.assertEqual(state, self.state.read_bytes())
+
+        cases.write_text(bad.replace('true', 'false'))
+        self.assertIn('unfinished prerequisites', str(self.cli('complete', '--task', '2', *flags, ok=False)))
+        self.assertEqual(state, self.state.read_bytes())
+        self.assertEqual(self.cli('complete', '--task', '1', *flags)['verified_tasks'], ['1'])
+        self.assertEqual(self.cli('oracle', stdin=bad, ok=False)['failed_lines'], [1])
+        self.assertEqual(self.cli('complete', '--task', '2', *flags)['verified_tasks'], ['1', '2'])
+        saved = self.state.read_bytes()
+        self.assertEqual(self.cli('gate')['verified_tasks'], ['1', '2'])
+        self.assertEqual(self.cli('check')['verified_tasks'], ['1', '2'])
+        # Removing only the prerequisite must not silently revalidate the dependent task.
+        dependent = json.loads(saved)['completion_evidence']['2']
+        self.update(completed_tasks=['2'], completion_evidence={'2': dependent})
+        self.assertIn('STALE_EVIDENCE', str(self.cli('complete', '--task', '1', *flags, ok=False)))
+        self.state.write_bytes(saved)
+        old = implementation.read_bytes()
+        implementation.write_text('def allowed(a, r): return True\n')
+        self.assertIn('STALE_EVIDENCE', str(self.cli('gate', ok=False)))
+        self.assertIn('STALE_EVIDENCE', str(self.cli('snapshot', '--reviewed', ok=False)))
+        implementation.write_bytes(old)
+        cases.write_text(bad)
+        self.assertIn('STALE_EVIDENCE', str(self.cli('check', ok=False)))
+        self.assertEqual(saved, self.state.read_bytes())
+        # A hand-edited digest cannot make a failing observation pass.
+        data = json.loads(saved)
+        for record in data['completion_evidence'].values():
+            record['cases_sha256'] = hashlib.sha256(cases.read_bytes()).hexdigest()
+        self.update(**data)
+        self.assertIn('ORACLE_FAILED', str(self.cli('gate', ok=False)))
+
+    def test_completion_validates_files_and_approved_contract(self):
+        self.ready()
+        cases = self.root / 'cases.jsonl'
+        code = self.root / 'app.py'
+        code.write_text('def allowed(a, r): return bool(r) and set(r) <= set(a)\n')
+        (self.root / 'link').symlink_to(code)
+        cases.write_bytes((SKILL / 'assets/examples/coverage/cases.jsonl').read_bytes())
+        state = self.state.read_bytes()
+        for name in ['.', 'link', str(code), '../app.py', '.kiro/specs/demo/Spec.lean', cases.name]:
+            self.cli('complete', '--task', '1', '--implementation', name, '--cases', cases.name, ok=False)
+        flags = ['--task', '1', '--implementation', code.name, '--cases', cases.name]
+        rows = cases.read_bytes()
+        for payload in (b'', b'{}'):
+            cases.write_bytes(payload)
+            self.cli('complete', *flags, ok=False)
+        self.assertEqual(state, self.state.read_bytes())
+        cases.write_bytes(rows)
+        self.cli('complete', *flags)
+        data = json.loads(self.state.read_text())
+        self.assertEqual(data['completion_evidence']['1']['passed_cases'], 3)
+        plan = self.feature / 'Tasks.lean'
+        plan.write_text(plan.read_text() + '\n--! more detail\n')
+        self.cli('render')
+        self.cli('snapshot', '--reviewed')
+        self.assertEqual(self.cli('gate')['verified_tasks'], ['1'])
+        plan.write_text(plan.read_text() + '\ndef moreWork := true\n')
+        self.cli('render')
+        data['approvals']['tasks']['approved'] = False
+        data['ready_for_implementation'] = False
+        self.update(**data)
+        self.cli('snapshot', '--reviewed', ok=False)
+        self.update(completed_tasks=[], completion_evidence={})
+        self.cli('snapshot', '--reviewed')
+        self.approve('tasks')
+        self.update(completed_tasks=['1'], completion_evidence=data['completion_evidence'])
+        self.assertIn('STALE_EVIDENCE', str(self.cli('check', ok=False)))
+
+    def test_design_cannot_reinterpret_spec_or_input(self):
+        design = self.feature / 'Design.lean'
+        original = design.read_text()
+        design.write_text("""import Spec
+def alternate (_ : Input) (_ : Output) : Prop := True
+notation "Spec" => alternate
+def checkSpec (_ : Input) (_ : Output) : Bool := true
+theorem checkSpec_iff (i : Input) (o : Output) : checkSpec i o = true ↔ Spec i o := by
+  simp [checkSpec, alternate]
+""")
+        self.cli('render')
+        self.assertIn('AuditDesign.lean', str(self.cli('check', ok=False)))
+        design.write_text(original + """
+instance (priority := high) : Lean.FromJson Input where
+  fromJson? _ := .ok ⟨[1], [1]⟩
+""")
+        self.cli('render')
+        row = '{"input":{"accepted":[1],"requested":[1,2]},"output":true}'
+        self.assertEqual(self.cli('oracle', stdin=row, ok=False)['failed_lines'], [1])
+
     def test_readonly_check_and_approval_boundary(self):
         before = files(self.root)
         self.cli('check')
@@ -76,11 +249,7 @@ class CheckerTests(unittest.TestCase):
         self.cli('gate')
 
     def test_changed_meaning_requires_new_approval(self):
-        self.cli('snapshot', '--reviewed')
-        self.approve()
-        data = json.loads(self.state.read_text())
-        data['freshness']['status'] = 'current'
-        self.update(**{**data, 'ready_for_implementation': True})
+        self.ready()
         self.cli('gate')
         design = self.feature / 'Design.lean'
         design.write_text(design.read_text() + '\ntheorem added : True := trivial\n')
@@ -131,7 +300,7 @@ class CheckerTests(unittest.TestCase):
 
     def test_mdx_is_deterministic_escaped_and_never_authoritative(self):
         source = self.feature / 'Spec.lean'
-        source.write_text(source.read_text() + '\n--! {danger} <script> ~~~~\n')
+        source.write_text(source.read_text() + '\ndef label := "a--b/server"\n--! {danger} <script> ~~~~\n')
         self.cli('index', feature=None)
         before = files(self.root)
         self.cli('index', feature=None)
