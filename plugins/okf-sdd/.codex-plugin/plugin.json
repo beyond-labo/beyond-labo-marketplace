@@ -1,15 +1,15 @@
 {
   "name": "okf-sdd",
-  "version": "0.1.0",
-  "description": "OKF 0.2 による知識更新と .kiro の仕様駆動開発を、18の連携スキルで支援します。",
+  "version": "0.2.0",
+  "description": "Lean 4 を仕様の正本にし、要件・設計・タスクの検査と説明用 MDX の生成を18スキルで支援します。",
   "author": {
     "name": "Beyond Labo"
   },
   "skills": "./skills/",
   "interface": {
-    "displayName": "OKF + SDD",
-    "shortDescription": "現行の知識と仕様・承認・検証を保つ",
-    "longDescription": "既存仕様の本文へ根拠を統合し、要件・設計・タスク・実装の整合性を維持します。Python 検査 CLI と上書きを避けるテンプレート導入を同梱します。",
+    "displayName": "Lean SDD",
+    "shortDescription": "Lean で仕様を検証し、説明用 MDX を生成",
+    "longDescription": "Lean の契約・不変条件・判定関数の証明を検査し、タスクの依存と要件の対応を確認します。実装の入出力を照合する CLI と MDX 生成を同梱します。",
     "developerName": "Beyond Labo",
     "category": "DeveloperTools",
     "capabilities": [

@@ -1,26 +1,18 @@
 {
+  "format": "lean-sdd-v1",
   "feature_name": "{{FEATURE_NAME}}",
   "created_at": "{{TIMESTAMP}}",
   "updated_at": "{{TIMESTAMP}}",
   "language": "ja",
   "phase": "initialized",
+  "depends_on": [],
+  "completed_tasks": [],
+  "completion_evidence": {},
   "approvals": {
-    "requirements": {
-      "generated": false,
-      "approved": false
-    },
-    "design": {
-      "generated": false,
-      "approved": false
-    },
-    "tasks": {
-      "generated": false,
-      "approved": false
-    }
+    "requirements": {"generated": false, "approved": false},
+    "design": {"generated": false, "approved": false},
+    "tasks": {"generated": false, "approved": false}
   },
   "ready_for_implementation": false,
-  "freshness": {
-    "status": "unchecked",
-    "pending": []
-  }
+  "freshness": {"status": "unchecked", "pending": []}
 }

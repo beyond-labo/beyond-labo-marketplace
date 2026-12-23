@@ -1,7 +1,5 @@
 """Behavioral checks for relocatable distribution and project settings updates."""
-import contextlib
 import importlib.util
-import io
 import json
 import re
 import shutil
@@ -11,7 +9,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import yaml
 
 SKILL = Path(__file__).resolve().parents[1]
 PLUGIN = SKILL.parents[1]
@@ -34,7 +31,8 @@ class DistributionTests(unittest.TestCase):
 
     def test_plan_is_readonly_and_install_does_not_create_spec_or_agents(self):
         result = setup_project.setup(self.project)
-        self.assertGreater(len(result['files']), 16)
+        self.assertEqual({Path(f['path']).name for f in result['files']},
+                         {'lean-toolchain', 'Spec.lean', 'Design.lean', 'Tasks.lean', 'init.json', 'Policy.lean'})
         self.assertEqual(files(self.project), {})
         setup_project.setup(self.project, apply=True)
         self.assertFalse((self.project / '.kiro/specs').exists())
@@ -47,20 +45,20 @@ class DistributionTests(unittest.TestCase):
     def test_update_managed_only_and_preserve_existing_customizations(self):
         assets = self.root / 'assets'
         shutil.copytree(SKILL / 'assets', assets)
-        custom = self.project / '.kiro/settings/templates/specs/design.md'
+        custom = self.project / '.kiro/settings/templates/specs/Design.lean'
         custom.parent.mkdir(parents=True)
         custom.write_text('custom template')
         setup_project.setup(self.project, apply=True, assets=assets)
-        profile = self.project / '.kiro/settings/okf-profile.md'
-        template = assets / 'settings/templates/specs/design.md'
+        profile = self.project / '.kiro/settings/lean-toolchain'
+        template = assets / 'settings/templates/specs/Design.lean'
         template.write_text('new upstream template')
-        (assets / 'settings/okf-profile.md').write_text('new upstream profile')
+        (assets / 'settings/lean-toolchain').write_text('new upstream profile')
         result = setup_project.setup(self.project, apply=True, assets=assets)
         self.assertEqual(custom.read_text(), 'custom template')
         self.assertEqual(profile.read_text(), 'new upstream profile')
         self.assertEqual(result['preserved_local'], 1)
         profile.write_text('local profile edits')
-        (assets / 'settings/okf-profile.md').write_text('next upstream profile')
+        (assets / 'settings/lean-toolchain').write_text('next upstream profile')
         setup_project.setup(self.project, apply=True, assets=assets)
         self.assertEqual(profile.read_text(), 'local profile edits')
 
@@ -94,23 +92,18 @@ class DistributionTests(unittest.TestCase):
                 self.assertTrue(path.is_relative_to(relocated), (doc, target))
                 self.assertTrue(path.exists(), (doc, target))
         subprocess.run([sys.executable, str(skill / 'scripts/setup_project.py'), '--root', str(self.project), '--apply'], check=True, stdout=subprocess.DEVNULL)
-        feature = self.project / '.kiro/specs/sample'
-        feature.mkdir(parents=True)
-        templates = self.project / '.kiro/settings/templates'
-        for template in templates.rglob('*.md'):
-            rendered = re.sub(r'\{\{[^}]+\}\}', 'Example', template.read_text())
-            metadata = yaml.safe_load(rendered.split('---', 2)[1])
-            self.assertIsInstance(metadata['type'], str)
-            self.assertEqual(metadata['sources'], [])
-        initial = (templates / 'specs/init.json').read_text().replace('{{FEATURE_NAME}}', 'sample').replace('{{TIMESTAMP}}', '2026-09-10T00:00:00Z')
-        (feature / 'spec.json').write_text(initial)
-        rendered = re.sub(r'\{\{[^}]+\}\}', 'Example', (templates / 'specs/requirements-init.md').read_text())
-        (feature / 'requirements.md').write_text(rendered)
+        cli = [sys.executable, str(skill / 'scripts/okf.py')]
+        flags = ['--root', str(self.project), '--feature', 'sample']
+        subprocess.run(cli + ['init', '--example', 'coverage'] + flags, check=True, capture_output=True)
         before = files(self.project)
-        result = subprocess.run([sys.executable, str(skill / 'scripts/okf.py'), 'check', '--root', str(self.project), '--feature', 'sample'], capture_output=True, text=True)
+        result = subprocess.run(cli + ['check'] + flags, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(files(self.project), before)
         self.assertEqual(json.loads(result.stdout)['scanned_specs'], 1)
+        self.assertFalse(list(self.project.rglob('*.md')))
+        self.assertEqual(len(list(self.project.rglob('*.mdx'))), 3)
+        for doc in self.project.rglob('*.mdx'):
+            self.assertEqual(doc.read_bytes(), (skill / 'assets/examples/coverage' / doc.name).read_bytes())
 
 
 if __name__ == '__main__':

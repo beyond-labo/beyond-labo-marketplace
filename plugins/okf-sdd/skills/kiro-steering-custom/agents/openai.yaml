@@ -1,4 +1,4 @@
 interface:
-  display_name: kiro-steering-custom
-  short_description: .kiro の仕様駆動開発で、API、テスト、セキュリティなど特定領域のプロジェクト方針を作成または更新する。
-  default_prompt: $kiro-steering-custom を使い、依頼範囲の成果物と必要な検証を進めてください。
+  display_name: "kiro-steering-custom"
+  short_description: "API やテストなど特定領域に限ったプロジェクト方針を Lean で定義する。"
+  default_prompt: "$kiro-steering-custom を使い、対象領域の方針を Lean に反映し、その適用条件を確認してください。"

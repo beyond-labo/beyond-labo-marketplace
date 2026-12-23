@@ -1,30 +1,21 @@
 # kiro-verify-completion
 
-.kiro の仕様駆動開発で、タスク完了、修正成功、検証成功、機能 GO の主張を対象状態に対応する証拠と照合する。
+タスク完了やリリース可否の主張を Lean の検査結果と対象実装の証拠に照らして判定する。
 
 ## いつ使うか
 
-このスキルは OKF + SDD の `.kiro` ワークフローで使います。
-既存仕様に関係しない小修正は直接実施でき、すべての工程を通す必要はありません。
+完了やリリース可否を伝える直前に、報告できる範囲を確定するときに使います。
 
 ## 前提条件
 
-`okf-sdd` v0.1.0 をマーケットプレイスから導入してください。
-対象プロジェクトの関連文書、変更根拠、既存の承認範囲を確認します。
-仕様がない段階では存在しない承認や完了状態を推測しません。
-検査 CLI を使う場合は Python 3.10 以上と PyYAML 6.0.3 が必要です。
-設定の準備と更新は [プラグインの導入手順](../plugins/okf-sdd.md) を参照してください。
+[Lean SDD の導入と移行](../plugins/okf-sdd.md)に従って `okf-sdd` v0.2.0 を追加してください。検査には Python 3.10 以上と Lean 4.28.0 を使います。
+
+記録前に、対象の実装、観測例、実行記録を照合します。記録後は機能別の検査が成功し、対象 ID が `verified_tasks` に含まれるかも確認します。[完了記録](../plugins/okf-sdd.md#タスクの完了記録)の作成は `kiro-impl` が担当します。
 
 ## プロンプト例
 
 ```text
-$kiro-verify-completion notifications 完了の主張が実行結果と現在の対象状態に対応するか確認してください。
+$kiro-verify-completion notifications 最新差分に対する証明の検査結果、実行テスト、未実施の確認を整理し、完了と報告できる範囲を示してください。
 ```
 
-例の `notifications` は対象の feature 名へ置き換えます。
-レビュー合格と工程承認、仕様の同期と実装完了は別々に扱います。
-読取専用の依頼では本文・承認・索引を書き換えません。
-
-## 正本
-
-[SKILL.md](https://github.com/beyond-labo/beyond-labo-marketplace/blob/main/plugins/okf-sdd/skills/kiro-verify-completion/SKILL.md)
+[スキルの定義](https://github.com/beyond-labo/beyond-labo-marketplace/blob/main/plugins/okf-sdd/skills/kiro-verify-completion/SKILL.md)

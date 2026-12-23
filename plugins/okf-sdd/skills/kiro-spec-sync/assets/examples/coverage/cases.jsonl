@@ -1,0 +1,3 @@
+{"input":{"accepted":[1,2],"requested":[1,2]},"output":true}
+{"input":{"accepted":[1],"requested":[1,2]},"output":false}
+{"input":{"accepted":[1,2],"requested":[]},"output":false}

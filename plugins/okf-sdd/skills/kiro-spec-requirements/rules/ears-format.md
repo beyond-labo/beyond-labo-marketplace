@@ -1,49 +1,15 @@
-# EARS Format Guidelines
+# 受け入れ条件を Lean の命題へ変換する
 
-## Overview
-EARS (Easy Approach to Requirements Syntax) is the standard format for acceptance criteria in spec-driven development.
+既存の EARS や業務説明は意図を確認する材料にする。次の対応で条件を抽出し、`Spec.lean` の型、定義、定理に落とし込む。
 
-EARS patterns describe the logical structure of a requirement (condition + subject + response) and are not tied to any particular natural language.
-All acceptance criteria should be written in the target language configured for the specification (for example, `spec.json.language` / `ja`).
-Keep EARS trigger keywords and fixed phrases in English (`When`, `If`, `While`, `Where`, `The system shall`, `The [system] shall`) and localize only the variable parts (`[event]`, `[precondition]`, `[trigger]`, `[feature is included]`, `[response/action]`) into the target language. Do not interleave target-language text inside the trigger or fixed English phrases themselves.
+| 読み取った条件 | Lean に表す内容 |
+| --- | --- |
+| 常に満たす性質 | 状態・出力に関する不変条件 |
+| イベントを受け取ったとき | 入力イベントの型と、遷移前後の関係 |
+| 特定の状態にある間 | その状態を表す条件、他の状態と重なる場合の優先順位 |
+| 無効な入力や失敗 | 失敗出力、変更してはならない状態、再試行の条件 |
+| 選択機能が有効な場合 | 構成値と有効時・無効時の両方の振る舞い |
 
-## Primary EARS Patterns
+例えば再送では「状態を変えない」と「どの結果を返すか」を別の命題に分ける。初回と再送の間に別の操作がある入力で、初回結果の再生と最新状態の返却を区別する。
 
-### 1. Event-Driven Requirements
-- **Pattern**: When [event], the [system] shall [response/action]
-- **Use Case**: Responses to specific events or triggers
-- **Example**: When user clicks checkout button, the Checkout Service shall validate cart contents
-
-### 2. State-Driven Requirements
-- **Pattern**: While [precondition], the [system] shall [response/action]
-- **Use Case**: Behavior dependent on system state or preconditions
-- **Example**: While payment is processing, the Checkout Service shall display loading indicator
-
-### 3. Unwanted Behavior Requirements
-- **Pattern**: If [trigger], the [system] shall [response/action]
-- **Use Case**: System response to errors, failures, or undesired situations
-- **Example**: If invalid credit card number is entered, then the website shall display error message
-
-### 4. Optional Feature Requirements
-- **Pattern**: Where [feature is included], the [system] shall [response/action]
-- **Use Case**: Requirements for optional or conditional features
-- **Example**: Where the car has a sunroof, the car shall have a sunroof control panel
-
-### 5. Ubiquitous Requirements
-- **Pattern**: The [system] shall [response/action]
-- **Use Case**: Always-active requirements and fundamental system properties
-- **Example**: The mobile phone shall have a mass of less than 100 grams
-
-## Combined Patterns
-- While [precondition], when [event], the [system] shall [response/action]
-- When [event] and [additional condition], the [system] shall [response/action]
-
-## Subject Selection Guidelines
-- **Software Projects**: Use concrete system/service name (e.g., "Checkout Service", "User Auth Module")
-- **Process/Workflow**: Use responsible team/role (e.g., "Support Team", "Review Process")
-- **Non-Software**: Use appropriate subject (e.g., "Marketing Campaign", "Documentation")
-
-## Quality Criteria
-- Requirements must be testable, verifiable, and describe a single behavior.
-- Use objective language: "shall" for mandatory behavior, "should" for recommendations; avoid ambiguous terms.
-- Follow EARS syntax: [condition], the [system] shall [response/action].
+解釈次第で異なる結果になる入力を示す。未決なら理由を `--!` に残し、確定まで承認対象から外す。外部時刻や乱数など判定に必要な値を暗黙に読み取らず入力に含める。

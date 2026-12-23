@@ -14,10 +14,12 @@ Beyond Labo が提供する Codex プラグインと SKILL のマーケットプ
 - [Graphify](docs/plugins/graphify.md)：コードと文書を横断する知識グラフを構築し、出典と関係を探索します。
 - [CodeGraph](docs/plugins/codegraph.md)：ソースコードのシンボル、呼び出し関係、変更影響とテスト候補を調べます。
 
-- [OKF + SDD](docs/plugins/okf-sdd.md)：18スキルで現行の知識、仕様、承認、検証の整合を保ちます。
+- [Lean SDD](docs/plugins/okf-sdd.md)（`okf-sdd`）は、18スキルで Lean の要件・設計・タスクを検査し、説明用の MDX を生成します。
 - [Marketplace Updater](docs/plugins/marketplace-updater.md)：別の作業環境で見つかった問題を、配布元のスキル改善へ反映します。
 - [Codex Model Routing](docs/plugins/codex-model-routing.md)：タスクの難易度と役割に応じて、親モデルと SubAgent のモデル構成を選びます。
 - [Unslop](docs/plugins/unslop.md)：Web と iOS の既存画面を監査し、製品らしい見た目へ整えます。
+
+`okf-sdd` v0.2.0 から、仕様の正本は Lean ファイルです。既存の Markdown 仕様や承認状態は自動移行しません。手入力していた完了 ID は、実装の観測結果を検査してから記録し直します。[移行手順](docs/plugins/okf-sdd.md#移行手順)に従い、機能ごとに契約を確認してください。
 
 3ツールの分類と責務、CLI を採用した理由は[構成検討記録](docs/research/architecture-graph-tools.md)を参照してください。
 各ツールの実行環境はプラグインと別に準備します。

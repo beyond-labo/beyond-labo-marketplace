@@ -1,29 +1,7 @@
-# Design Synthesis
+# 設計判断の整理
 
-After discovery and before writing the design document, apply these three lenses to the collected findings. This step requires the full picture — do not parallelize.
+既存の拡張、ライブラリ採用、新規実装など実行可能な候補を、要件の充足、依存方向、互換性、検証可能性、保守負担で比較する。選択肢が実質一つなら、不必要な比較表を作らない。
 
-## 1. Generalization
+共通化は異なる呼び出し元が同じ契約を共有できる場合に限る。下流固有の変換を上流の仕様へ混ぜない。単純な表現で同じ保証が得られるなら、それを優先する。
 
-Look across all requirements as a group. Identify cases where multiple requirements are variations of the same underlying problem.
-
-- If feature A is a special case of a more general capability X, design X with an interface that naturally supports A (and potentially B, C later)
-- Keep the implementation scope to what the current requirements demand — generalize the interface, not the implementation
-- Record identified generalizations in `research.md` under Design Decisions
-
-## 2. Build vs. Adopt
-
-For each major component in the emerging design, ask: is this problem already solved?
-
-- Search for established standards (RFCs, protocols), battle-tested libraries, or platform-native capabilities that address the requirement
-- Prefer adopting existing solutions over building custom ones when they fit the requirements without significant adaptation
-- If adopting: verify the solution is actively maintained, compatible with the project's stack (check steering), and meets non-functional requirements
-- If building: document why existing solutions were rejected (capture in `research.md`)
-
-## 3. Simplification
-
-For each component and abstraction layer in the emerging design, ask: is this necessary?
-
-- Remove components that exist "just in case" or for hypothetical future requirements not in the current spec
-- Flatten unnecessary abstraction layers — if an interface has only one implementation with no foreseeable second, it may not need the indirection
-- Prefer fewer, cohesive components over many fine-grained ones
-- The right design is the smallest one that satisfies all requirements and remains extensible at the interface level
+決定した動作は Lean で定義する。確認日、出典、判断理由、主な代替案と選ばなかった理由、未確認の前提は `Design.lean` の `--!` コメントに簡潔に残す。確認対象のローカル入力を `spec.json` の `depends_on` へ反映する。

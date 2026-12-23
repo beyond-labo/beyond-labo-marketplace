@@ -1,4 +1,4 @@
 interface:
-  display_name: kiro-impl
-  short_description: .kiro の仕様駆動開発で、承認済み仕様のタスクを実装・検証し、実装で得た知見を現行仕様へ同期する。タスク指定時はその
-  default_prompt: $kiro-impl を使い、依頼範囲の成果物と必要な検証を進めてください。
+  display_name: "kiro-impl"
+  short_description: "承認済みの Tasks.lean に従い、対象タスクを実装して判定関数と実行テストで検証する。"
+  default_prompt: "$kiro-impl を使い、承認を確認し、指定タスクを実装して反例と回帰を検査してください。"
