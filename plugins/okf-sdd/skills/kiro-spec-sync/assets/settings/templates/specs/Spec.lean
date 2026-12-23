@@ -7,6 +7,9 @@ abbrev Output := {{OUTPUT_TYPE}}
 
 def requirements : List String := [{{REQUIREMENT_IDS}}]
 
+--! Lean で証明しない要件の ID、検証方法（"test" か "review"）、内容。なければ空のままにする。
+def externalRequirements : List (String × String × String) := [{{EXTERNAL_REQUIREMENTS}}]
+
 --! 許される結果と、必ず守る性質を独立に定義する。
 def Spec (i : Input) (o : Output) : Prop := {{CONTRACT}}
 def Invariant (i : Input) (o : Output) : Prop := {{SAFETY}}

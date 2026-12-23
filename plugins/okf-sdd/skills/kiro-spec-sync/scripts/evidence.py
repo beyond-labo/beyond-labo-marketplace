@@ -52,21 +52,29 @@ def evidence_file(root, name):
     return path
 
 
-def record(root, task, approved, implementation, cases):
+def record(root, task, approved, implementation, cases, evidence=None):
     if not implementation or not ids(implementation):
         raise ValueError('expected distinct implementation files')
-    observations = evidence_file(root, cases)
+    if cases is None and evidence is None:
+        raise ValueError('expected observed cases or an evidence file: ' + task)
+    proofs = [evidence_file(root, name) for name in (cases, evidence) if name is not None]
+    if len(proofs) == 2 and proofs[0].samefile(proofs[1]):
+        raise ValueError('observed cases and evidence must be separate files')
     files = {}
     for name in implementation:
         path = evidence_file(root, name)
-        if path.samefile(observations):
-            raise ValueError('observations cannot serve as implementation')
+        if any(path.samefile(proof) for proof in proofs):
+            raise ValueError('observations or evidence cannot serve as implementation')
         files[name] = digest(path)
-    payload = observations.read_bytes()
-    rows = oracle_rows(payload.decode())
-    return dict(task=task, contract_sha256=json_digest(approved),
-                implementation=files, cases=cases, cases_sha256=hashlib.sha256(payload).hexdigest(),
-                passed_cases=len(rows)), rows
+    result, rows = dict(task=task, contract_sha256=json_digest(approved), implementation=files), []
+    if cases is not None:
+        payload = proofs[0].read_bytes()
+        rows = oracle_rows(payload.decode())
+        result.update(cases=cases, cases_sha256=hashlib.sha256(payload).hexdigest(), passed_cases=len(rows))
+    if evidence is not None:
+        # A test log or review record for what Lean does not prove. Its content is not judged here.
+        result.update(evidence=evidence, evidence_sha256=digest(proofs[-1]))
+    return result, rows
 
 
 def completion_rows(root, spec, request):
@@ -86,25 +94,30 @@ def completion_rows(root, spec, request):
         saved = evidence[task]
         if not isinstance(saved, dict) or not isinstance(saved.get('implementation'), dict):
             raise ValueError('invalid completion evidence: ' + task)
-        expected, rows = record(root, task, approved, list(saved['implementation']), saved.get('cases'))
+        expected, rows = record(root, task, approved, list(saved['implementation']),
+                                saved.get('cases'), saved.get('evidence'))
         # The prerequisite hashes are checked against Tasks.lean after compilation.
         if {k: v for k, v in saved.items() if k != 'prerequisites'} != expected:
             raise ValueError('STALE_EVIDENCE: ' + task)
         replay.extend((task, i, row) for i, row in enumerate(rows, 1))
     if request:
-        task, implementation, cases = request
+        task, implementation, cases, proof = request
         if task in completed:
             raise ValueError('task already completed: ' + task)
-        evidence[task], rows = record(root, task, approved, implementation, cases)
+        evidence[task], rows = record(root, task, approved, implementation, cases, proof)
         spec['completion_evidence'] = evidence
         completed.append(task)
         replay.extend((task, i, row) for i, row in enumerate(rows, 1))
     return replay
 
 
-def bind_prerequisites(spec, dependencies, request):
+def bind_prerequisites(spec, dependencies, needs, request):
     """Use Lean's validated topological order to bind transitive completion evidence."""
     records = spec.get('completion_evidence', {})
+    for task, need in needs.items():
+        for kind, option in (('cases', '--cases'), ('evidence', '--evidence')):
+            if need[kind] != (kind in records[task]):
+                raise ValueError(f'UNVERIFIED_TASKS: task {task} {"requires" if need[kind] else "does not accept"} {option}')
     for task, deps in dependencies.items():
         hashes = {dep: json_digest(records[dep]) for dep in deps}
         if request and task == request[0]:

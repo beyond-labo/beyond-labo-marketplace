@@ -30,11 +30,36 @@ $kiro-spec-quick notifications 現在の設定と「有効にする」「無効�
 | 設計 | `Design.lean` | `checkSpec` が合格を返す条件と `Spec` が同値であることを `checkSpec_iff` で証明する |
 | タスク | `Tasks.lean` | 型付きの計画で要件 ID、実装タスク、依存関係を対応付ける |
 
-`Tasks.lean` には各タスクの ID、対象の要件 ID、先行タスク ID、作業内容と検証条件を実行順に並べます。検査では、どのタスクからも参照されていない要件や、後ろのタスクに依存する計画を検出します。作業内容が本当に要件を満たすかはレビューと実装テストで確認してください。
+`Tasks.lean` には各タスクの ID、対象の要件 ID、先行タスク ID、作業内容と検証条件を実行順に並べます。検査では、どのタスクからも参照されていない要件や、後ろのタスクに依存する計画を検出します。作業内容が本当に要件を満たすかはレビューと実装テストで確認してください。どの要件にも対応しない準備タスクは要件 ID を空にし、後続タスクの先行タスクに指定します。
 
 各ファイルの `--!` コメントに意図や例を書き、Lean コードと合わせて `Spec.mdx`、`Design.mdx`、`Tasks.mdx` を生成します。説明を直すときも Lean 側のコメントを編集してください。MDX を手で変更しても正式な仕様には反映されません。共通方針は `.kiro/steering/` の Lean ファイルに置き、同じ方法で説明を生成します。
 
 `spec.json` には承認、確認済みの入力、タスクの完了状況などの制御情報を記録します。検査が通っても承認は増えません。承認した工程は `approve --stage requirements` のように記録します。承認対象の Lean 入力が変わると検査は `STALE_APPROVAL` で失敗します。行頭の `--!` が説明コメントと確定できる場合、その説明だけを直しても承認は残ります。複数行文字列内など、判別できない箇所は承認対象です。`--auto` などの一括許可も指定された範囲にのみ適用し、実装や公開の許可とは区別します。
+
+### 共有する定義と、Lean で証明しない要件
+
+複数の機能で使う型や上限値は `.kiro/steering/` の方針に一度だけ定義します。`spec.json` の `depends_on` に登録すると、機能の Lean から import できます。上流機能の `Spec.lean` も同じです。
+
+```lean
+import Lean
+import Steering.Policy
+import Specs.OrderFlow.Spec
+
+def Spec (i : Input) (o : Output) : Prop :=
+  o = true ↔ i.items.length ≤ Steering.Policy.limit
+```
+
+機能名 `order-flow` は `Specs.OrderFlow` になります。依存先のファイルを書き換える必要はありません。方針の値を変えると、その値を使う証明が失敗し、承認も取り直しになります。
+
+性能や運用条件のように入出力の関係で表せない要件は、`Spec.lean` に ID と検証方法（`"test"` か `"review"`）を付けて列挙します。
+
+```lean
+def externalRequirements : List (String × String × String) := [
+  ("NFR-1", "test", "p95 の応答時間が 200ms 以下")
+]
+```
+
+検査では、これらの ID もタスクが担当していることを確認します。内容が満たされたかは判定しないので、テスト結果やレビュー記録で確認してください。
 
 複数の機能にまたがる変更は [kiro-discovery](../skills/kiro-discovery.md) で範囲を確認し、[kiro-spec-batch](../skills/kiro-spec-batch.md) で依存順に進めます。承認済みのタスクを実装する場合は [kiro-impl](../skills/kiro-impl.md) を使います。
 
@@ -79,6 +104,7 @@ python3 "$cli" complete --root . --feature notifications --task 1 --implementati
 python3 "$cli" check --root . --feature notifications
 ```
 
+- `externalRequirements` の要件を担当するタスクと準備タスクでは、`--cases` の代わりに、負荷試験のログなどのファイルを `--evidence` で渡します。両方の要件を担当するタスクには両方が必要です。
 - 実装ファイルが複数あるときは `--implementation` を繰り返します。`--cases` には `oracle` と同じ形式で機密情報を含まない観測例を1件以上保存します。両方ともリポジトリ内の `.kiro` 外にある別々の通常ファイルを、ルートからの相対パスで指定します。
 - 全件合格したときだけ、`spec.json` の `completed_tasks` と `completion_evidence` に完了 ID と証拠が加わります。証拠にはタスク ID と、承認対象の Lean 入力、実装ファイル、観測ファイルのハッシュが結び付きます。
 - `check` と `gate` は記録を照合し、全ケースを再判定します。進捗には機能を指定して成功した `check`、`gate`、`complete` の `verified_tasks` だけを数えます。検査失敗時は未検証です。保存した入力と応答が実際の実装から得られたかは、テストの実行記録で別途確認します。

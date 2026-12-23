@@ -58,6 +58,17 @@ def check_source(path):
             raise ValueError(f'{path.name}: unresolved template or unsupported command: {line.strip()}')
 
 
+def importable(text, namespace):
+    """Wrap what follows the import header in a namespace, so that modules can be imported together."""
+    lines, header = text.split('\n'), 0
+    for i, line in enumerate(lines):
+        if line.startswith('import '):
+            header = i + 1
+        elif line.strip() and not line.startswith('--'):
+            break
+    return '\n'.join([*lines[:header], 'namespace ' + namespace, *lines[header:], 'end ' + namespace, ''])
+
+
 def emitted(log, prefix):
     values = [line[len(prefix):] for line in log.splitlines() if line.startswith(prefix)]
     if len(values) != 1:
@@ -70,21 +81,28 @@ def ids(values):
             and len(values) == len(set(values)))
 
 
-def plan(requirements, tasks, completed):
+def plan(requirements, external, tasks, completed):
+    """Return the prerequisites and the kind of evidence each completed task needs."""
     if not ids(requirements) or not requirements:
         raise ValueError('expected nonempty, distinct requirement IDs')
+    outside = [item[0] for item in external]
+    if not ids(outside) and outside or set(outside) & set(requirements):
+        raise ValueError('externalRequirements need distinct IDs that requirements does not use')
+    for name, (kind, text) in external:
+        if kind not in ('test', 'review') or not text.strip():
+            raise ValueError('externalRequirements need "test" or "review" and a statement: ' + name)
     if not ids(completed):
         raise ValueError('invalid completed_tasks')
     if tasks is None:
         if completed:
             raise ValueError('completed tasks without Tasks.lean')
-        return {}
-    dependencies = {}
-    seen, covered = set(), set()
+        return {}, {}
+    dependencies, needs = {}, {}
+    seen, covered, used = set(), set(), set()
     for task, (refs, (deps, work)) in tasks:
         if not task.strip() or task in seen or not work.strip():
             raise ValueError('empty/duplicate task or missing work: ' + task)
-        if not ids(refs) or not refs or set(refs) - set(requirements):
+        if refs and not ids(refs) or set(refs) - set(requirements) - set(outside):
             raise ValueError('invalid requirements: ' + task)
         if not ids(deps) or set(deps) - seen:
             raise ValueError('task depends on unknown, cyclic or later task: ' + task)
@@ -92,14 +110,21 @@ def plan(requirements, tasks, completed):
             raise ValueError('unfinished prerequisites: ' + task)
         if task in completed:
             dependencies[task] = deps
+            # Observed cases show a proved requirement. Anything else needs a separate record.
+            proved = bool(set(refs) & set(requirements))
+            needs[task] = dict(cases=proved, evidence=not proved or bool(set(refs) & set(outside)))
         covered.update(refs)
+        used.update(deps)
         seen.add(task)
-    if set(requirements) != covered or set(completed) - seen:
+    idle = [task for task, (refs, _) in tasks if not refs and task not in used]
+    if idle:
+        raise ValueError('a task without requirements must be a prerequisite of a later task: ' + idle[0])
+    if set(requirements) | set(outside) != covered or set(completed) - seen:
         raise ValueError('uncovered requirements or unknown completed_tasks')
-    return dependencies
+    return dependencies, needs
 
 
-def compile_sources(sources, completed, rows=None, *, policy=False):
+def compile_sources(sources, completed, rows=None, *, policy=False, imports=()):
     with tempfile.TemporaryDirectory(prefix='lean-sdd-') as temp:
         directory = Path(temp).resolve()
         version = TOOLCHAIN.split(':v')[1]
@@ -107,7 +132,14 @@ def compile_sources(sources, completed, rows=None, *, policy=False):
             raise ValueError('required toolchain: ' + TOOLCHAIN)
         shutil.copyfile(HERE / 'AuditCommon.lean', directory / 'AuditCommon.lean')
         run(directory, '-o', 'AuditCommon.olean', 'AuditCommon.lean')
-        requirements, tasks = None, None
+        for module, path in imports:
+            check_source(path)
+            target = directory / (module.replace('.', '/') + '.lean')
+            target.parent.mkdir(parents=True, exist_ok=True)
+            namespace = module.removesuffix('.Spec') if module.startswith('Specs.') else module
+            target.write_text(importable(path.read_text(), namespace))
+            run(directory, '-DwarningAsError=true', '-o', str(target.with_suffix('.olean')), str(target))
+        requirements, external, tasks = None, [], None
         for path in sources:
             check_source(path)
             shutil.copyfile(path, directory / path.name)
@@ -127,13 +159,14 @@ def compile_sources(sources, completed, rows=None, *, policy=False):
                     run(directory, '-DwarningAsError=true', '--run', 'Runner.lean')
             if path.stem == 'Spec':
                 requirements = emitted(log, 'REQUIREMENTS ')
+                external = emitted(log, 'EXTERNAL ')
             elif path.stem == 'Tasks':
                 tasks = emitted(log, 'TASKS ')
-        dependencies = plan(requirements, tasks, completed) if requirements is not None else {}
+        dependencies, needs = plan(requirements, external, tasks, completed) if requirements is not None else ({}, {})
         failed = []
         if rows is not None:
             answers = run(directory, '-DwarningAsError=true', '--run', 'Runner.lean', stdin='\n'.join(rows) + '\n').splitlines()
             if len(answers) != len(rows) or any(a not in ('true', 'false') for a in answers):
                 raise ValueError('invalid oracle result')
             failed = [i for i, answer in enumerate(answers, 1) if answer != 'true']
-        return dependencies, failed
+        return dependencies, needs, failed

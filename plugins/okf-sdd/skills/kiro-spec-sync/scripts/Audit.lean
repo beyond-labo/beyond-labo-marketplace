@@ -1,6 +1,6 @@
 import AuditCommon
 import Spec
-open Lean
+open Lean Elab Command
 
 -- These declarations check the actual proposition, not just the name of a theorem.
 example : ∀ i : Input, ∀ o : Output, Spec i o → Invariant i o := spec_safe
@@ -23,5 +23,12 @@ def SddAudit.verifyRow (check : Input → Output → Bool) (line : String) : Exc
 
 #check (requirements : List String)
 #eval IO.println ("REQUIREMENTS " ++ (toJson requirements).compress)
+-- Optional: requirement IDs that a test or a review verifies outside Lean.
+run_cmd do
+  if (← getEnv).contains `externalRequirements then
+    elabCommand (← `(#eval IO.println ("EXTERNAL " ++
+      (toJson (externalRequirements : List (String × String × String))).compress)))
+  else
+    logInfo "EXTERNAL []"
 
 run_cmd auditModule `Spec [``Input, ``Output, ``Spec]

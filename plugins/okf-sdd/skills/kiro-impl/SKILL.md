@@ -24,5 +24,5 @@ description: 承認済みの Tasks.lean に従い、対象タスクを実装し�
 ## 完了
 
 1. [レビュー](../kiro-review/SKILL.md) で差分を評価する。契約、権限、移行、複雑な並行処理や統合は独立レビューを優先する。上流の問題は所有箇所で修正する。
-2. 同期手順で変更した入力・依存先と必要な承認を再確認し、[記録前の証拠照合](../kiro-verify-completion/SKILL.md) を行う。主担当が [共通手順](../kiro-spec-sync/references/okf-workflow.md) の `complete` にタスク ID、対象の実装ファイルと観測例を渡す。成功時の `verified_tasks` に対象 ID があることを確認し、失敗なら未検証として扱う。完了 ID と証拠を手で追加しない。
+2. 同期手順で変更した入力・依存先と必要な承認を再確認し、[記録前の証拠照合](../kiro-verify-completion/SKILL.md) を行う。主担当が [共通手順](../kiro-spec-sync/references/okf-workflow.md) の `complete` にタスク ID、対象の実装ファイルと観測例を渡す。`externalRequirements` の要件を担当するタスクと準備タスクでは、テスト結果やレビュー記録のファイルを `--evidence` で渡す。成功時の `verified_tasks` に対象 ID があることを確認し、失敗なら未検証として扱う。完了 ID と証拠を手で追加しない。
 3. 全未完了タスクが対象なら [統合検証](../kiro-validate-impl/SKILL.md) を行う。報告範囲は実際に検証したタスクまでに限定する。完了、残件、検証結果と対象外、必要な再承認を報告する。明示された許可がある場合だけ commit や push を行う。

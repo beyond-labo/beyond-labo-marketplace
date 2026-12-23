@@ -493,6 +493,119 @@ theorem checkSpec_iff (i : Input) (o : Output) :
         self.cli('render')
         self.cli('check', ok=False)
 
+    def depend(self, feature, *paths):
+        state = self.feature.parent / feature / 'spec.json'
+        data = json.loads(state.read_text())
+        data['depends_on'] = list(paths)
+        state.write_text(json.dumps(data))
+
+    def test_declared_dependencies_can_be_imported(self):
+        shared = self.root / '.kiro/steering'
+        shared.mkdir()
+        rule = shared / 'Policy.lean'
+        # Both the policy and the features declare `requirements` at the top level.
+        rule.write_text('import Lean\n--! shared limit\ndef limit : Nat := 12\ndef requirements := limit\n')
+        self.depend('demo', '.kiro/steering/Policy.lean')
+        source = self.feature / 'Spec.lean'
+        source.write_text(source.read_text().replace('import Lean\n', 'import Lean\nimport Steering.Policy\n', 1)
+                          + '\ntheorem within : requirements.length ≤ Steering.Policy.limit := by decide\n')
+        self.cli('init', '--example', 'coverage', feature='oauth-2')
+        consumer = self.feature.parent / 'oauth-2/Spec.lean'
+        consumer.write_text(consumer.read_text().replace('import Lean\n', 'import Lean\nimport Specs.Demo.Spec\n', 1) + """
+theorem same (i : Input) (o : Output) : Spec i o ↔ Specs.Demo.Spec ⟨i.accepted, i.requested⟩ o := Iff.rfl
+theorem bound : Steering.Policy.limit = 12 := rfl
+""")
+        self.cli('render', feature=None)
+        self.assertIn('unknown module prefix', str(self.cli('check', feature='oauth-2', ok=False)))
+        self.depend('oauth-2', '.kiro/specs/demo/Design.lean')
+        self.assertIn('upstream review', str(self.cli('check', feature='oauth-2', ok=False)))
+        self.cli('snapshot', '--reviewed')
+        fresh = json.loads(self.state.read_text())['freshness']
+        self.update(freshness={**fresh, 'status': 'current'})
+        # Only the contract of an upstream feature is importable.
+        self.assertIn('unknown module prefix', str(self.cli('check', feature='oauth-2', ok=False)))
+        self.depend('oauth-2', '.kiro/specs/demo/Spec.lean')
+        self.cli('check', feature='oauth-2')
+        self.cli('snapshot', '--reviewed', feature='oauth-2')
+        self.approve(feature='oauth-2')
+        row = '{"input":{"accepted":[1],"requested":[1]},"output":true}'
+        self.cli('oracle', stdin=row, feature='oauth-2')
+        self.cli('init', '--example', 'coverage', feature='third')
+        third = self.feature.parent / 'third/Spec.lean'
+        third.write_text(third.read_text().replace('import Lean\n', 'import Lean\nimport Specs.Oauth_2.Spec\n', 1)
+                         + '\nexample : Specs.Oauth_2.bound = Specs.Oauth_2.bound := rfl\n')
+        self.depend('third', '.kiro/specs/oauth-2/Spec.lean')
+        self.cli('render', feature='third')
+        self.assertIn('upstream review', str(self.cli('check', feature='third', ok=False)))
+        state = self.feature.parent / 'oauth-2/spec.json'
+        data = json.loads(state.read_text())
+        data['freshness']['status'] = 'current'
+        state.write_text(json.dumps(data))
+        self.cli('check', feature='third')
+        # A changed shared value breaks the proofs that use it, not just a hash.
+        rule.write_text(rule.read_text().replace('12', '11'))
+        self.cli('render', feature=None)
+        self.cli('snapshot', '--reviewed')
+        # The approval covered the imported policy.
+        self.assertIn('STALE_APPROVAL', str(self.cli('snapshot', '--reviewed', feature='oauth-2', ok=False)))
+        for flags in data['approvals'].values():
+            flags['approved'] = False
+        state.write_text(json.dumps(data))
+        self.assertIn('Spec.lean', str(self.cli('snapshot', '--reviewed', feature='oauth-2', ok=False)))
+        self.cli('init', '--example', 'coverage', feature='2fa')
+        self.depend('third', '.kiro/specs/2fa/Spec.lean')
+        self.assertIn('must start with a letter', str(self.cli('check', feature='third', ok=False)))
+
+    def test_requirements_verified_outside_lean_and_preparation_tasks(self):
+        source = self.feature / 'Spec.lean'
+        plan = self.feature / 'Tasks.lean'
+        spec, tasks = source.read_text(), plan.read_text()
+        declare = '\ndef externalRequirements : List (String × String × String) := [%s]\n'
+        prepare = '("0", [], [], "検証用データの投入手順を用意"),\n  ("1", ["1.1", "1.2"], [%s],'
+        latency = ',\n  ("3", ["NFR-1"], ["1"], "負荷試験で p95 を測定")\n]'
+
+        def check(items, plan_text, message=None):
+            source.write_text(spec + declare % items)
+            plan.write_text(plan_text)
+            self.cli('render')
+            result = self.cli('check', ok=message is None)
+            if message:
+                self.assertIn(message, str(result))
+
+        outside = '("NFR-1", "test", "p95 が 200ms 以下")'
+        check(outside, tasks, 'uncovered requirements')
+        check('("NFR-1", "manual", "p95 が 200ms 以下")', tasks, '"test" or "review"')
+        check('("1.1", "test", "p95 が 200ms 以下")', tasks, 'distinct IDs')
+        covered = tasks.replace('")\n]', '")' + latency)
+        self.assertNotEqual(covered, tasks)
+        check('', covered, 'invalid requirements: 3')
+        check(outside, covered.replace('("1", ["1.1", "1.2"], [],', prepare % ''), 'must be a prerequisite')
+        check(outside, covered.replace('("1", ["1.1", "1.2"], [],', prepare % '"0"'))
+
+        self.ready()
+        code, cases, log = self.root / 'app.py', self.root / 'cases.jsonl', self.root / 'load-test.log'
+        code.write_text('def allowed(a, r): return bool(r) and set(r) <= set(a)\n')
+        cases.write_bytes((SKILL / 'assets/examples/coverage/cases.jsonl').read_bytes())
+        log.write_text('p95 = 180ms\n')
+        base = ['--implementation', code.name]
+        observed, proof = ['--cases', cases.name], ['--evidence', log.name]
+        state = self.state.read_bytes()
+        self.cli('complete', '--task', '0', *base, ok=False)
+        self.assertIn('does not accept --cases', str(self.cli('complete', '--task', '0', *base, *observed, ok=False)))
+        self.assertIn('separate files', str(self.cli(
+            'complete', '--task', '0', *base, '--cases', cases.name, '--evidence', cases.name, ok=False)))
+        self.assertEqual(state, self.state.read_bytes())
+        self.cli('complete', '--task', '0', *base, *proof)
+        self.assertIn('requires --cases', str(self.cli('complete', '--task', '1', *base, *proof, ok=False)))
+        self.assertIn('does not accept --evidence',
+                      str(self.cli('complete', '--task', '1', *base, *observed, *proof, ok=False)))
+        self.cli('complete', '--task', '1', *base, *observed)
+        self.assertIn('does not accept --cases', str(self.cli('complete', '--task', '3', *base, *observed, ok=False)))
+        self.assertEqual(self.cli('complete', '--task', '3', *base, *proof)['verified_tasks'], ['0', '1', '3'])
+        self.assertEqual(self.cli('gate')['verified_tasks'], ['0', '1', '3'])
+        log.write_text('p95 = 450ms\n')
+        self.assertIn('STALE_EVIDENCE', str(self.cli('gate', ok=False)))
+
     def test_transitive_dependencies_and_cycles(self):
         shared = self.root / '.kiro/steering'
         shared.mkdir()
